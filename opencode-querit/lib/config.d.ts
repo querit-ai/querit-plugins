@@ -10,9 +10,14 @@
  * overrides plugin config everywhere.
  * @module opencode-querit/config
  */
+import { z } from "zod";
 import { type QueritCountry, type QueritFetchFormat, type QueritLanguage, type QueritRankPreference, type QueritResourceTag, type QueritVertical } from "./client.js";
 export declare const DEFAULT_API_KEY_ENV = "QUERIT_API_KEY";
 export declare const BASE_URL_ENV = "QUERIT_BASE_URL";
+export declare const searchHighlights: z.ZodUnion<readonly [z.ZodBoolean, z.ZodObject<{
+    query: z.ZodOptional<z.ZodString>;
+    maxCharacters: z.ZodOptional<z.ZodNumber>;
+}, z.core.$strict>]>;
 /** Raw options accepted from the plugin's `options` object. */
 export interface OpenCodeQueritOptions {
     /** Literal Querit API key; prefer `apiKeyEnv` so no secret enters opencode.json. */
@@ -42,7 +47,7 @@ export interface OpenCodeQueritOptions {
     /** Ranking preference, a boost on top of Querit's default ranking. Dropped for the `code` vertical. */
     rank?: QueritRankPreference;
     /** Request query-focused fragments (`highlights`) of each result. */
-    highlights?: boolean;
+    highlights?: z.input<typeof searchHighlights>;
     /** Request sentence-level content excerpts (`needContent`); excerpts are appended to each result's content. */
     includeContent?: boolean;
     /** Server-side limit on the body text of each result, in Unicode code points (1–1000000). Only read with `includeContent`. */
@@ -75,7 +80,7 @@ export interface QueritConfig {
     vertical?: QueritVertical;
     resourceTags: QueritResourceTag[];
     rank?: QueritRankPreference;
-    highlights: boolean;
+    highlights: z.output<typeof searchHighlights>;
     includeContent: boolean;
     contentMaxChars?: number;
     needMarkdown: boolean;

@@ -4,6 +4,8 @@ const zapier = require('zapier-platform-core');
 const authentication = require('./authentication');
 const { addBearerAuthorization } = require('./lib/querit');
 const webSearch = require('./searches/web-search');
+const fetchContent = require('./actions/fetch-content');
+const searchWeb = require('./actions/search-web');
 
 module.exports = {
   version: require('./package.json').version,
@@ -15,6 +17,9 @@ module.exports = {
   searches: {
     [webSearch.key]: webSearch,
   },
-  creates: {},
+  creates: {
+    [fetchContent.key]: fetchContent,
+    [searchWeb.key]: searchWeb,
+  },
   resources: {},
 };

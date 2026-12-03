@@ -151,7 +151,7 @@ describe('custom authentication', () => {
 });
 
 describe('Find Web Search Results', () => {
-  it('is the only public operation and uses publishing-compliant copy', () => {
+  it('keeps the existing search and registers the request-oriented actions', () => {
     expect(Object.keys(App.searches)).toEqual(['web_search']);
     expect(OPERATION.cleanInputData).toBe(false);
     expect(App.searches.web_search.display).toEqual({
@@ -159,7 +159,7 @@ describe('Find Web Search Results', () => {
       description: 'Finds live web search results.',
     });
     expect(App.triggers).toEqual({});
-    expect(App.creates).toEqual({});
+    expect(Object.keys(App.creates)).toEqual(['fetch_content', 'search_web']);
   });
 
   it('defines the documented input fields without forcing a result count', () => {
@@ -177,7 +177,9 @@ describe('Find Web Search Results', () => {
       'rank_preference',
       'include_content',
       'content_max_chars',
+      'need_markdown',
       'highlights',
+      'highlights_query',
       'highlights_max_characters',
       'chunks_per_doc',
     ]);
@@ -211,6 +213,45 @@ describe('Find Web Search Results', () => {
     expect(inputField('highlights_max_characters')).toMatchObject({ type: 'integer', required: false });
     expect(inputField('content_max_chars')).toMatchObject({ type: 'integer', required: false });
     expect(inputField('chunks_per_doc').helpText).toMatch(/Deprecated by Querit/u);
+  });
+
+  it('returns request data even for an empty Markdown search', async () => {
+    const request = nock('https://api.querit.ai').post('/v1/search', {
+      query: 'docs', needMarkdown: true, highlights: { query: 'examples', maxCharacters: 300 },
+    }).reply(200, '{"error_code":200,"search_id":9007199254740993123,"cost":{"currency":"USD","total":0},"took":"4ms","results":{"result":[]}}', JSON_HEADERS);
+    await expect(appTester(App.creates.search_web.operation.perform, bundle({
+      query: 'docs', need_markdown: true, highlights: true,
+      highlights_query: 'examples', highlights_max_characters: 300,
+    }))).resolves.toEqual({
+      query: 'docs', search_id: '9007199254740993123', took: '4ms', cost: 'USD 0.000000', results: [],
+    });
+    expect(request.isDone()).toBe(true);
+  });
+
+  it('fetches batched Contents and uses status IDs without guessing a failed URL', async () => {
+    const urls = ['https://example.com/a', 'https://example.com/b'];
+    const request = nock('https://api.querit.ai').post('/v1/contents', {
+      urls, format: 'text', crawlTimeout: 15, extrasMeta: true, contentMaxChars: 400,
+      highlights: { query: 'cost', maxCharacters: 300 },
+    }).reply(200, {
+      error_code: 200,
+      search_id: '192',
+      searchTime: 4,
+      results: [{ id: 'a', url: urls[0], content: 'body', highlights: ['passage'], extrasMeta: { title: 'A' } }],
+      statuses: [{ id: 'b', status: 'failed' }, { id: 'a', status: 'success' }],
+    });
+    const response = await appTester(App.creates.fetch_content.operation.perform, bundle({
+      urls, format: 'text', crawl_timeout: 15, include_metadata: true, content_max_chars: 400,
+      highlights_query: 'cost', highlights_max_characters: 300,
+    }));
+    expect(response).toMatchObject({
+      search_id: '192', search_time: 4,
+      results: [{ fetch_id: 'a', url: urls[0], content: 'body', highlights: 'passage', title: 'A' }],
+      statuses: [{ fetch_id: 'b', status: 'failed', url: '' }, { fetch_id: 'a', status: 'success', url: urls[0] }],
+      unmatched_urls: [urls[1]],
+    });
+    expect(response).not.toHaveProperty('cost');
+    expect(request.isDone()).toBe(true);
   });
 
   it('sends only the query when no optional field is set', async () => {

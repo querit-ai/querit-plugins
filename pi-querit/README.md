@@ -161,7 +161,9 @@ Optional:
 - `count` (`1..100`) — overrides the configured default for one call
 - `vertical` — `"code"` for programming questions or `"finance"` for markets, listed companies, and macro-economics. Querit routes these to a vertical data source; a mismatched vertical loses results, so leave it out for everything else.
 
-Domains, time range, countries, languages, and content detail are persistent defaults configured in `/querit-setup` (stored under `search` in `querit-search.json`), not per-call parameters. Skipping the domain lists leaves search unrestricted; the include list is a whitelist (only those domains return results), the exclude list is a blacklist.
+Use `include_domains`, `exclude_domains`, `time_range`, `countries`, and `languages` to override configured filters for one call. `resource_tags` restricts the code vertical to `qa` or `github`, and `rank` sets the ranking preference for general and finance searches.
+
+Use `highlights`, `highlight_query`, and `highlight_max_chars` to request specific excerpts. `need_content` enables the body text, `max_chars` limits it per result, and `need_markdown` requests Markdown on Enterprise plans.
 
 When nothing sets `count`, the extension sends none and Querit applies its server default.
 
@@ -177,6 +179,7 @@ Optional:
 - `crawl_timeout`: `1..60` seconds (default `10`)
 - `include_metadata`: default `true`
 - `max_chars` (`1..1000000`) — keep only the beginning of each page. Markup counts, so truncated markdown or HTML can end mid-tag; use `text` for a clean prefix.
+- `highlights` — enable highlights with Querit's default selection
 - `highlight_query` — return only the passages relevant to this, extracted from the full page
 - `highlight_max_chars` (`100..8000`) — cap the highlighted characters per URL; Querit picks a length when omitted
 

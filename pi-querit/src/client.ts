@@ -18,10 +18,11 @@ export const QUERIT_CONTENT_MAX_CHARS_LIMIT = 1_000_000;
 /** The values `filters.vertical` and `rank.preference` accept. */
 export const VERTICAL_VALUES = ["code", "finance"] as const;
 export const RANK_VALUES = ["relevance", "freshness"] as const;
+export const RESOURCE_TAG_VALUES = ["qa", "github"] as const;
 
 export type QueritVertical = (typeof VERTICAL_VALUES)[number];
 export type QueritRankPreference = (typeof RANK_VALUES)[number];
-type QueritResourceTag = "qa" | "github";
+type QueritResourceTag = (typeof RESOURCE_TAG_VALUES)[number];
 
 interface QueritHighlights {
   /** Guides the extraction; Querit falls back to the top-level query when omitted. */
@@ -549,7 +550,11 @@ function normalizeContentsResponse(
   for (const rawResult of payload.results) {
     if (!isRecord(rawResult)) continue;
     const url = normalizeHttpUrl(rawResult.url);
-    if (!url || deduplicated.has(url)) continue;
+    if (!url) continue;
+    const id = optionalString(rawResult.id);
+    // Different fetches can redirect to the same URL. Preserve their distinct status IDs.
+    const key = id === undefined ? `url:${url}` : `id:${id}`;
+    if (deduplicated.has(key)) continue;
 
     const rawMetadata = isRecord(rawResult.extrasMeta) ? rawResult.extrasMeta : undefined;
     const metadata = rawMetadata
@@ -562,8 +567,8 @@ function normalizeContentsResponse(
         }
       : undefined;
 
-    deduplicated.set(url, {
-      id: optionalString(rawResult.id),
+    deduplicated.set(key, {
+      id,
       url,
       content: optionalString(rawResult.content) ?? "",
       highlights: stringList(rawResult.highlights),

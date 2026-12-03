@@ -68,7 +68,7 @@ export interface QueritContentsRequest {
   urls: string[];
   format: "text" | "markdown" | "html";
   crawlTimeout: number;
-  extrasMeta: boolean;
+  extrasMeta?: boolean;
   /** Content limit per URL. Omit for the full available content. */
   contentMaxChars?: number;
   highlights?: QueritHighlights;
@@ -560,7 +560,11 @@ function normalizeContentsResponse(
   for (const rawResult of payload.results) {
     if (!isRecord(rawResult)) continue;
     const url = normalizeHttpUrl(rawResult.url);
-    if (!url || deduplicated.has(url)) continue;
+    if (!url) continue;
+    const id = optionalString(rawResult.id);
+    // Different fetches can redirect to the same URL. Preserve their distinct status IDs.
+    const key = id === undefined ? `url:${url}` : `id:${id}`;
+    if (deduplicated.has(key)) continue;
 
     const rawMetadata = isRecord(rawResult.extrasMeta) ? rawResult.extrasMeta : undefined;
     const metadata = rawMetadata
@@ -573,8 +577,8 @@ function normalizeContentsResponse(
         }
       : undefined;
 
-    deduplicated.set(url, {
-      id: optionalString(rawResult.id),
+    deduplicated.set(key, {
+      id,
       url,
       content: optionalString(rawResult.content) ?? "",
       highlights: stringList(rawResult.highlights),

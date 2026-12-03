@@ -12,6 +12,15 @@ export const QUERIT_CONTENT_MAX_CHARS_LIMIT = 1_000_000;
 /** The values `filters.vertical`, `rank.preference`, and the contents `format` accept. */
 export const VERTICAL_VALUES = ["code", "finance"] as const;
 export const RANK_VALUES = ["relevance", "freshness"] as const;
+export const RESOURCE_TAG_VALUES = ["qa", "github"] as const;
+export const COUNTRY_VALUES = [
+  "argentina", "australia", "brazil", "canada", "colombia", "france", "germany",
+  "india", "indonesia", "japan", "mexico", "nigeria", "philippines", "south korea",
+  "spain", "united kingdom", "united states",
+] as const;
+export const LANGUAGE_VALUES = [
+  "english", "japanese", "korean", "german", "french", "spanish", "portuguese", "russian",
+] as const;
 export const CONTENT_FORMAT_VALUES = ["text", "markdown", "html"] as const;
 
 const SEARCH_RESPONSE_MAX_BYTES = 2 * 1024 * 1024;
@@ -51,6 +60,7 @@ export interface QueritSearchRequest {
     languages?: { include: string[] } | undefined;
     /** Omit for universal search; a mismatched vertical loses results. */
     vertical?: QueritVertical | undefined;
+    resourceTags?: { include: Array<(typeof RESOURCE_TAG_VALUES)[number]> } | undefined;
   } | undefined;
 }
 
@@ -549,7 +559,11 @@ function normalizeContentsResponse(
   for (const rawResult of payload.results) {
     if (!isRecord(rawResult)) continue;
     const url = normalizeHttpUrl(rawResult.url);
-    if (!url || deduplicated.has(url)) continue;
+    if (!url) continue;
+    const id = optionalString(rawResult.id);
+    // Different fetches can redirect to the same URL. Preserve their distinct status IDs.
+    const key = id === undefined ? `url:${url}` : `id:${id}`;
+    if (deduplicated.has(key)) continue;
 
     const rawMetadata = isRecord(rawResult.extrasMeta) ? rawResult.extrasMeta : undefined;
     const metadata = rawMetadata
@@ -562,8 +576,8 @@ function normalizeContentsResponse(
         }
       : undefined;
 
-    deduplicated.set(url, {
-      id: optionalString(rawResult.id),
+    deduplicated.set(key, {
+      id,
       url,
       content: optionalString(rawResult.content) ?? "",
       highlights: stringList(rawResult.highlights),

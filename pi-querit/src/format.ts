@@ -38,6 +38,7 @@ export function formatSearchResponse(response: QueritSearchResponse): string {
       .filter((value): value is string => Boolean(value))
       .map((value) => singleLine(value, 512));
     if (sourceParts.length > 0) lines.push(`Source: ${sourceParts.join(" | ")}`);
+    if (result.siteIcon) lines.push(`Site icon URL: ${singleLine(result.siteIcon, 4_096)}`);
 
     // Markdown variants arrive only when needMarkdown was requested; prefer them when present.
     const snippet = result.snippetMarkdown?.length ? result.snippetMarkdown.join(" ") : result.snippet;
@@ -50,7 +51,7 @@ export function formatSearchResponse(response: QueritSearchResponse): string {
     }
 
     if (result.highlights.length > 0) {
-      lines.push(...bullets("Highlights:", result.highlights, 4_096));
+      lines.push(...bullets("Highlights:", result.highlights, 32_000));
     }
   }
 
@@ -99,10 +100,15 @@ export function formatContentsResponse(
     const title = result.metadata?.title || result.url;
     lines.push("", `## ${index + 1}. ${singleLine(title, 512)}`);
     lines.push(`URL: ${truncateUtf8(sanitizeTerminalText(result.url), 4_096)}`);
+    if (result.id) lines.push(`Fetch ID: ${singleLine(result.id, 128)}`);
+    if (result.metadata?.url && result.metadata.url !== result.url) {
+      lines.push(`Metadata URL: ${singleLine(result.metadata.url, 4_096)}`);
+    }
     if (result.metadata?.siteName) lines.push(`Site: ${singleLine(result.metadata.siteName, 512)}`);
+    if (result.metadata?.siteIcon) lines.push(`Site icon URL: ${singleLine(result.metadata.siteIcon, 4_096)}`);
     if (result.metadata?.publishTime) lines.push(`Published: ${singleLine(result.metadata.publishTime, 128)}`);
     if (result.highlights.length > 0) {
-      lines.push(...bullets("Highlights:", result.highlights, 8_192));
+      lines.push(...bullets("Highlights:", result.highlights, 32_000));
     }
     lines.push(`Format: ${format}`, "", "--- BEGIN PAGE CONTENT ---");
     lines.push(result.content ? sanitizeTerminalText(result.content) : "[No content returned]");

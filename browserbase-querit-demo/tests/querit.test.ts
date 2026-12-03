@@ -26,7 +26,6 @@ describe("QueritSearchAdapter", () => {
     expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer test-key");
     expect(JSON.parse(String(init?.body))).toEqual({
       query: "browser docs",
-      count: 5,
       needContent: true,
     });
     expect(response).toEqual({
@@ -41,6 +40,25 @@ describe("QueritSearchAdapter", () => {
         url: "https://example.com/docs",
       }],
     });
+  });
+
+  it("posts batch Contents and retains response fields, zero cost, and a lossless ID", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(
+      '{"error_code":200,"search_id":9007199254740993123,"cost":{"currency":"USD","total":0},"results":[],"statuses":[{"id":"missing","status":"failed"}]}',
+    ));
+    const adapter = new QueritSearchAdapter({ apiKey: "test-key", fetchImpl: fetchMock });
+    const request = {
+      urls: ["https://example.com/one", "https://example.com/two"],
+      format: "html", extrasMeta: true, crawlTimeout: 60, contentMaxChars: 600,
+      highlights: { query: "specification", maxCharacters: 500 },
+    };
+    await expect(adapter.contents(request)).resolves.toMatchObject({
+      search_id: "9007199254740993123",
+      cost: { currency: "USD", total: 0 },
+      statuses: [{ id: "missing", status: "failed" }],
+    });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.querit.ai/v1/contents");
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual(request);
   });
 
   it("returns an empty result list without touching Browserbase concerns", async () => {

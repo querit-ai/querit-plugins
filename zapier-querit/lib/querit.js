@@ -6,6 +6,8 @@ const { messageOf, sanitizeErrorMessage, sanitizeUntrustedText } = require('./sa
 const QUERIT_API_BASE_URL = 'https://api.querit.ai';
 const SEARCH_PATH = '/v1/search';
 const SEARCH_RESPONSE_MAX_BYTES = 2 * 1024 * 1024;
+const CONTENTS_PATH = '/v1/contents';
+const CONTENTS_RESPONSE_MAX_BYTES = 6 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 30_000;
 const ERROR_EXCERPT_CHARS = 500;
 /** Querit documents these as the only statuses worth retrying; never 400, 401, 403, or 404. */
@@ -17,10 +19,10 @@ const BASE_DELAY_MS = 500;
 const MAX_DELAY_MS = 5_000;
 
 /**
- * A failed Querit response, kept structured until `searchQuerit` decides whether
+ * A failed Querit response, kept structured until the client decides whether
  * to retry it or turn it into the error Zapier sees.
  */
-class SearchFailure extends Error {
+class RequestFailure extends Error {
   constructor(message, { code, status, errorCode, retryAfterMs, searchId } = {}) {
     super(message);
     this.code = code;
@@ -51,18 +53,18 @@ const addBearerAuthorization = (request, z, bundle) => {
 };
 
 /**
- * Posts a search, retrying the statuses Querit calls transient with bounded
+ * Posts to Querit, retrying transient statuses with bounded
  * exponential backoff. Failures carry `search_id` so support can trace the request.
  */
-const searchQuerit = async (z, bundle, requestBody) => {
+const postQuerit = async (z, bundle, requestBody, { path, size, normalize }) => {
   const apiKey = getApiKey(bundle);
 
   for (let attempt = 0; ; attempt += 1) {
     let failure;
     try {
-      return await attemptSearch(z, apiKey, requestBody);
+      return await attemptRequest(z, apiKey, requestBody, { path, size, normalize });
     } catch (error) {
-      if (!(error instanceof SearchFailure)) throw error;
+      if (!(error instanceof RequestFailure)) throw error;
       failure = error;
     }
 
@@ -73,25 +75,25 @@ const searchQuerit = async (z, bundle, requestBody) => {
         continue;
       }
       // Honor an over-long Retry-After by not retrying sooner.
-      failure = new SearchFailure(
+      failure = new RequestFailure(
         `${failure.message} Querit asked to retry after ${Math.ceil(failure.retryAfterMs / 1000)}s, `
         + `longer than the ${MAX_DELAY_MS} ms this integration waits; not retried.`,
         failure,
       );
     }
 
-    throw toPlatformError(z, attempt === 0 ? failure : new SearchFailure(
+    throw toPlatformError(z, attempt === 0 ? failure : new RequestFailure(
       `Querit request failed after ${attempt + 1} attempts: ${failure.message}`,
       failure,
     ));
   }
 };
 
-const attemptSearch = async (z, apiKey, requestBody) => {
+const attemptRequest = async (z, apiKey, requestBody, { path, size, normalize }) => {
   let response;
   try {
     response = await z.request({
-      url: `${QUERIT_API_BASE_URL}${SEARCH_PATH}`,
+      url: `${QUERIT_API_BASE_URL}${path}`,
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -103,8 +105,8 @@ const attemptSearch = async (z, apiKey, requestBody) => {
       skipThrowForStatus: true,
       // Keep the platform from turning a 429 into a ThrottledError before it can be retried.
       throwForThrottlingEarly: false,
-      size: SEARCH_RESPONSE_MAX_BYTES,
-      timeout: REQUEST_TIMEOUT_MS,
+      size,
+      timeout: Math.max(REQUEST_TIMEOUT_MS, (requestBody.crawlTimeout ?? 10) * 1_000 + 5_000),
     });
   } catch (error) {
     if (
@@ -125,14 +127,14 @@ const attemptSearch = async (z, apiKey, requestBody) => {
   try {
     text = await response.text();
   } catch (error) {
-    throw new SearchFailure(
+    throw new RequestFailure(
       sanitizeErrorMessage(`Could not read the Querit response: ${messageOf(error)}`, apiKey),
       { code: 'QueritResponseError', status: response.status, retryAfterMs: parseRetryAfter(response.headers.get('retry-after')) },
     );
   }
 
   const httpStatus = response.status >= 200 && response.status < 300 ? undefined : response.status;
-  const fail = (message, code, status = httpStatus, errorCode) => new SearchFailure(
+  const fail = (message, code, status = httpStatus, errorCode) => new RequestFailure(
     sanitizeErrorMessage(message, apiKey) || 'Querit request failed.',
     {
       code,
@@ -174,11 +176,23 @@ const attemptSearch = async (z, apiKey, requestBody) => {
   }
 
   try {
-    return normalizeSearchResponse(payload, extractSearchId(text), requestBody.query);
+    return normalize(payload, extractSearchId(text), requestBody);
   } catch (error) {
     throw fail(messageOf(error), 'QueritResponseError');
   }
 };
+
+const searchQueritWithMetadata = (z, bundle, requestBody) => postQuerit(z, bundle, requestBody, {
+  path: SEARCH_PATH, size: SEARCH_RESPONSE_MAX_BYTES, normalize: normalizeSearchResponse,
+});
+
+const searchQuerit = async (z, bundle, requestBody) => (
+  (await searchQueritWithMetadata(z, bundle, requestBody)).results
+);
+
+const fetchQueritContents = (z, bundle, requestBody) => postQuerit(z, bundle, requestBody, {
+  path: CONTENTS_PATH, size: CONTENTS_RESPONSE_MAX_BYTES, normalize: normalizeContentsResponse,
+});
 
 /**
  * Support traces a request with `search_id`, so it closes the message the user sees.
@@ -224,7 +238,7 @@ const sleep = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms);
 });
 
-const normalizeSearchResponse = (payload, searchId, requestedQuery) => {
+const normalizeSearchResponse = (payload, searchId, { query: requestedQuery }) => {
   const resultsContainer = payload.results;
   if (!isRecord(resultsContainer) || !Array.isArray(resultsContainer.result)) {
     throw new Error('Querit search response is missing results.result.');
@@ -244,6 +258,8 @@ const normalizeSearchResponse = (payload, searchId, requestedQuery) => {
     const url = normalizeHttpUrl(rawItem.url);
     if (!url || deduplicated.has(url)) continue;
 
+    const snippetMarkdown = sanitizedStringList(rawItem.snippet_markdown).join('\n\n');
+    const contentMarkdown = sanitizedString(rawItem.content_markdown);
     deduplicated.set(url, {
       id: stableResultId(url),
       title: sanitizedString(rawItem.title) || url,
@@ -254,6 +270,8 @@ const normalizeSearchResponse = (payload, searchId, requestedQuery) => {
       site_icon: normalizeHttpUrl(rawItem.site_icon) || '',
       content: sanitizedStringList(rawItem.sentence).join('\n\n'),
       highlights: sanitizedStringList(rawItem.highlights).join('\n\n'),
+      ...(snippetMarkdown ? { snippet_markdown: snippetMarkdown } : {}),
+      ...(contentMarkdown ? { content_markdown: contentMarkdown } : {}),
       query,
       search_id: searchId || '',
       took,
@@ -261,10 +279,57 @@ const normalizeSearchResponse = (payload, searchId, requestedQuery) => {
     });
   }
 
-  return [...deduplicated.values()].map((result, index) => ({
+  const results = [...deduplicated.values()].map((result, index) => ({
     ...result,
     rank: index + 1,
   }));
+  return {
+    query, search_id: searchId || '', took, ...(cost ? { cost } : {}), results,
+  };
+};
+
+const normalizeContentsResponse = (payload, searchId, { urls }) => {
+  if (!Array.isArray(payload.results) || !Array.isArray(payload.statuses)) {
+    throw new Error('Querit contents response is missing results or statuses.');
+  }
+
+  const results = [];
+  for (const item of payload.results) {
+    if (!isRecord(item)) continue;
+    const url = normalizeHttpUrl(item.url);
+    if (!url) continue;
+    const metadata = isRecord(item.extrasMeta) ? item.extrasMeta : {};
+    results.push({
+      fetch_id: sanitizedString(item.id) || '',
+      url,
+      content: sanitizedString(item.content) || '',
+      highlights: sanitizedStringList(item.highlights).join('\n\n'),
+      title: sanitizedString(metadata.title) || '',
+      metadata_url: normalizeHttpUrl(metadata.url) || '',
+      publish_time: sanitizedString(metadata.publishTime) || '',
+      site_name: sanitizedString(metadata.siteName) || '',
+      site_icon: normalizeHttpUrl(metadata.siteIcon) || '',
+    });
+  }
+  const urlsById = new Map(results.filter((result) => result.fetch_id).map(
+    (result) => [result.fetch_id, result.url],
+  ));
+  const statuses = payload.statuses.filter(isRecord).map((item) => {
+    const id = sanitizedString(item.id) || '';
+    const url = urlsById.get(id) ?? (urls.length === 1 && payload.statuses.length === 1 ? urls[0] : '');
+    return { fetch_id: id, status: sanitizedString(item.status) || '', url };
+  });
+  const reportedUrls = new Set([...results, ...statuses].map((item) => item.url));
+  const cost = formatCost(payload.cost);
+  return {
+    search_id: searchId || '',
+    ...(typeof payload.searchTime === 'number' && Number.isFinite(payload.searchTime)
+      ? { search_time: payload.searchTime } : {}),
+    ...(cost ? { cost } : {}),
+    results,
+    statuses,
+    unmatched_urls: urls.filter((url) => !reportedUrls.has(url)),
+  };
 };
 
 /** Renders `cost` at Querit's six-decimal precision; empty means unavailable, never a reported zero. */
@@ -332,5 +397,8 @@ const isRecord = (value) => (
 
 module.exports = {
   addBearerAuthorization,
+  fetchQueritContents,
+  normalizeHttpUrl,
   searchQuerit,
+  searchQueritWithMetadata,
 };

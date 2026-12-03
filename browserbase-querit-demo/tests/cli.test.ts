@@ -109,6 +109,30 @@ describe("runCli", () => {
     });
   });
 
+  it.each([
+    ["--search-json", "searchRequest", { query: "Browserbase docs", highlights: { maxCharacters: 300 } }],
+    ["--contents-json", "contents", { urls: ["https://example.com/"], contentMaxChars: 300 }],
+  ] as const)("runs %s using only the Querit API key", async (mode, method, request) => {
+    const stdout = captureOutput();
+    const stderr = captureOutput();
+    const response = { error_code: 200, search_id: "9007199254740993123", cost: { currency: "USD", total: 0 } };
+    const apiClient = { searchRequest: vi.fn().mockResolvedValue(response), contents: vi.fn().mockResolvedValue(response) };
+    const adapterFactory = vi.fn(successfulAdapters);
+    const exit = await runCli({
+      args: [mode, JSON.stringify(request)],
+      env: { QUERIT_API_KEY: "querit-test-key" },
+      apiClientFactory: () => apiClient,
+      adapterFactory,
+      stdout,
+      stderr,
+    });
+    expect(exit).toBe(0);
+    expect(stderr.text()).toBe("");
+    expect(adapterFactory).not.toHaveBeenCalled();
+    expect(apiClient[method]).toHaveBeenCalledWith(request);
+    expect(JSON.parse(stdout.text())).toEqual(response);
+  });
+
   it("reports missing environment variable names without reading a dotenv file", async () => {
     const stderr = captureOutput();
 
