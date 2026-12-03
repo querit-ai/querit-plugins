@@ -388,7 +388,7 @@ function buildSearchRequest(
     ...(defaults?.includeContent && defaults?.contentMaxChars !== undefined ? { contentMaxChars: defaults.contentMaxChars } : {}),
     ...(defaults?.needMarkdown ? { needMarkdown: true } : {}),
     // The code vertical rejects rank with a 400.
-    ...(defaults?.rank && !params.vertical ? { rank: { preference: defaults.rank } } : {}),
+    ...(defaults?.rank && params.vertical !== "code" ? { rank: { preference: defaults.rank } } : {}),
     ...(Object.keys(filters).length === 0 ? {} : { filters }),
   };
 }

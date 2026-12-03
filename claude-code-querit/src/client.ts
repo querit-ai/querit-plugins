@@ -163,6 +163,7 @@ interface Operation {
 
 interface QueritApiErrorOptions {
   status?: number | undefined;
+  errorCode?: number | undefined;
   searchId?: string | undefined;
   retryAfterMs?: number | undefined;
   attempts?: number | undefined;
@@ -171,6 +172,7 @@ interface QueritApiErrorOptions {
 
 export class QueritApiError extends Error {
   readonly status: number | undefined;
+  readonly errorCode: number | undefined;
   readonly searchId: string | undefined;
   /** Wait the server asked for through `Retry-After`, when it sent one. */
   readonly retryAfterMs: number | undefined;
@@ -181,6 +183,7 @@ export class QueritApiError extends Error {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.name = "QueritApiError";
     this.status = options.status;
+    this.errorCode = options.errorCode;
     this.searchId = options.searchId;
     this.retryAfterMs = options.retryAfterMs;
     this.attempts = options.attempts ?? 1;
@@ -248,26 +251,29 @@ export class QueritClient {
           : new QueritApiError(this.safeMessage(error), { cause: this.safeCause(error) });
       }
 
-      // A cancellation or timeout carries no HTTP status, and any other status is outside the
-      // documented set: neither is a transient server state.
-      if (!RETRYABLE_STATUSES.has(failure.status ?? 0) || retries >= this.retry.maxRetries) {
+      if (operation.signal.aborted) {
+        const error = this.interrupted(failure, operation, failure.message, failure.status);
+        throw finalFailure(failure, retries + 1, error.message);
+      }
+      const retryable = RETRYABLE_STATUSES.has(failure.errorCode ?? failure.status ?? 0);
+      if (!retryable || retries >= this.retry.maxRetries) {
         throw finalFailure(failure, retries + 1);
       }
 
       const waitMs = retryDelayMs(failure.retryAfterMs, retries, this.retry);
       if (waitMs === undefined) {
         // Honor an over-long Retry-After by not retrying sooner.
-        throw finalFailure(new QueritApiError(
+        throw finalFailure(failure, retries + 1,
           `${failure.message} Querit asked to retry after ${Math.ceil((failure.retryAfterMs ?? 0) / 1_000)}s, `
           + `longer than the ${this.retry.maxDelayMs} ms this client waits; not retried.`,
-          { status: failure.status, searchId: failure.searchId, retryAfterMs: failure.retryAfterMs, cause: failure },
-        ), retries + 1);
+        );
       }
 
       try {
         await sleep(waitMs, operation.signal);
       } catch (cancelled) {
-        throw this.interrupted(cancelled, operation, this.safeMessage(cancelled));
+        const error = this.interrupted(cancelled, operation, this.safeMessage(cancelled));
+        throw finalFailure(failure, retries + 1, error.message);
       }
     }
   }
@@ -300,12 +306,11 @@ export class QueritClient {
     try {
       text = await readResponseText(response, bodyLimit);
     } catch (error) {
-      throw this.interrupted(
-        error,
-        operation,
-        `Could not read the Querit response: ${this.safeMessage(error)}`,
-        response.status,
-      );
+      throw new QueritApiError(`Could not read the Querit response: ${this.safeMessage(error)}`, {
+        status: response.status,
+        retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
+        cause: this.safeCause(error),
+      });
     }
 
     const searchId = extractSearchId(text);
@@ -332,18 +337,16 @@ export class QueritClient {
       throw new QueritApiError("Querit returned an invalid response object.", { status: response.status, searchId });
     }
 
-    const apiErrorCode = optionalString(payload.error_code);
-    const apiErrorMessage = optionalString(payload.error_msg);
-    const numericErrorCode = apiErrorCode === undefined ? undefined : Number(apiErrorCode);
-    // Querit asks clients to check error_code even on an HTTP 200.
-    if (!response.ok || (Number.isFinite(numericErrorCode) && numericErrorCode !== 200)) {
-      // error_code is the request's own verdict; the HTTP status stands in when the body has none.
-      const status = response.ok ? (numericErrorCode ?? response.status) : response.status;
+    const errorCode = parseErrorCode(payload.error_code);
+    if (!response.ok || (errorCode !== undefined && errorCode !== 200)) {
+      const apiErrorMessage = optionalString(payload.error_msg);
+      const status = errorCode !== undefined && errorCode !== 200 ? errorCode : response.status;
       throw this.apiError(
         redactSecrets(apiErrorMessage ?? `Querit API request failed with HTTP ${response.status}.`, [this.apiKey]),
         response,
         status,
         searchId,
+        errorCode,
       );
     }
 
@@ -354,9 +357,16 @@ export class QueritClient {
    * Marks an API failure with its status and Retry-After so postJson can decide whether
    * to retry. search_id stays on the error; postJson puts it in the final message.
    */
-  private apiError(message: string, response: Response, status: number, searchId: string | undefined): QueritApiError {
+  private apiError(
+    message: string,
+    response: Response,
+    status: number,
+    searchId: string | undefined,
+    errorCode?: number,
+  ): QueritApiError {
     return new QueritApiError(message, {
       status,
+      errorCode,
       searchId,
       retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
     });
@@ -393,12 +403,11 @@ export class QueritClient {
  * Renders the failure a caller sees: the attempt count when the first one was retried, and
  * the request's search_id at the very end, because support needs it to trace the request.
  */
-function finalFailure(failure: QueritApiError, attempts: number): QueritApiError {
-  const message = attempts > 1
-    ? `Querit request failed after ${attempts} attempts: ${failure.message}`
-    : failure.message;
+function finalFailure(failure: QueritApiError, attempts: number, detail = failure.message): QueritApiError {
+  const message = attempts > 1 ? `Querit request failed after ${attempts} attempts: ${detail}` : detail;
   return new QueritApiError(withSearchId(message, failure.searchId), {
     status: failure.status,
+    errorCode: failure.errorCode,
     searchId: failure.searchId,
     retryAfterMs: failure.retryAfterMs,
     attempts,
@@ -623,6 +632,11 @@ function optionalString(value: unknown): string | undefined {
   if (typeof value === "string") return value;
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
   return undefined;
+}
+
+function parseErrorCode(value: unknown): number | undefined {
+  const code = optionalString(value)?.trim();
+  return code && /^[1-5]\d{2}$/u.test(code) ? Number(code) : undefined;
 }
 
 function optionalNumber(value: unknown): number | undefined {

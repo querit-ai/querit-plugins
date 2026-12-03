@@ -10,12 +10,12 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 export function formatContentsResponse(response, requestedUrls, format) {
     const successfulStatuses = response.statuses.filter((status) => status.status === "success").length;
-    const failedStatuses = response.statuses.filter((status) => status.status === "failed").length;
+    const failedStatuses = response.statuses.filter((status) => status.status === "failed");
     const summary = [
         `Requested: ${requestedUrls.length}`,
         `Returned: ${response.results.length}`,
         `Successful: ${successfulStatuses}`,
-        `Failed: ${failedStatuses}`,
+        `Failed: ${failedStatuses.length}`,
         ...(response.searchTime === undefined ? [] : [`Server time: ${response.searchTime}s`]),
         ...(response.searchId ? [`Search ID: ${singleLine(response.searchId, 128)}`] : []),
         // An absent cost means unavailable; it is never rendered as a zero charge.
@@ -27,9 +27,32 @@ export function formatContentsResponse(response, requestedUrls, format) {
         "# Querit fetched contents",
         summary,
     ];
-    const returnedKeys = new Set();
+    const returnedKeys = new Set(response.results.map(({ url }) => urlMatchKey(url)));
+    const requestedByKey = new Map(requestedUrls.map((url) => [urlMatchKey(url), url]));
+    const reportedFailures = new Set();
+    if (failedStatuses.length > 0) {
+        lines.push("", "## Failed crawls");
+        for (const { id } of failedStatuses) {
+            const result = id === undefined ? undefined : response.results.find((item) => item.id === id);
+            const url = requestedUrls.length === 1 && response.statuses.length === 1
+                ? requestedUrls[0]
+                : result && requestedByKey.get(urlMatchKey(result.url));
+            if (url)
+                reportedFailures.add(urlMatchKey(url));
+            const address = url ? singleLine(url, 4_096) : "URL unavailable";
+            lines.push(`- ${address}${id ? ` | ID: ${singleLine(id, 128)}` : ""}`);
+        }
+    }
+    const unmatched = requestedUrls.filter((url) => {
+        const key = urlMatchKey(url);
+        return !returnedKeys.has(key) && !reportedFailures.has(key);
+    });
+    if (unmatched.length > 0 && (failedStatuses.length > 0 || response.results.length < requestedUrls.length)) {
+        lines.push("", "## URLs without returned content", "Returned addresses can differ after redirects.");
+        for (const url of unmatched)
+            lines.push(`- ${singleLine(url, 4_096)}`);
+    }
     for (const [index, result] of response.results.entries()) {
-        returnedKeys.add(urlMatchKey(result.url));
         const title = result.metadata?.title || result.url;
         lines.push("", `## ${index + 1}. ${singleLine(title, 512)}`);
         lines.push(`URL: ${truncateUtf8(sanitizeUntrustedText(result.url), 4_096)}`);
@@ -47,23 +70,14 @@ export function formatContentsResponse(response, requestedUrls, format) {
         lines.push(result.content ? sanitizeUntrustedText(result.content) : "[No content returned]");
         lines.push("--- END UNTRUSTED PAGE CONTENT ---");
     }
-    const unavailable = requestedUrls.filter((url) => !returnedKeys.has(urlMatchKey(url)));
-    if (unavailable.length > 0) {
-        lines.push("", "## URLs without returned content");
-        for (const url of unavailable)
-            lines.push(`- ${truncateUtf8(sanitizeUntrustedText(url), 4_096)}`);
-    }
     return lines.join("\n");
 }
-/**
- * Relaxed URL key for matching requested vs returned URLs.
- * Ignores protocol and trailing slashes so that redirects
- * (e.g. http://a.com → https://a.com/) are not reported as unavailable.
- */
+/** Compare full crawl targets, keeping the port and query string. */
 function urlMatchKey(raw) {
     try {
         const parsed = new URL(raw);
-        return `${parsed.hostname}${parsed.pathname.replace(/\/+$/u, "")}`;
+        parsed.hash = "";
+        return parsed.toString();
     }
     catch {
         return raw;

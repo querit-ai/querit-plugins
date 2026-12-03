@@ -401,14 +401,14 @@ describe("QueritFetchProvider", () => {
 
   it("throws WEB_PROVIDER_ERROR when the crawl fails", async () => {
     const client = fakeClient({
-      contents: vi.fn(async () => ({ results: [], statuses: [{ status: "failed" }] })),
+      contents: vi.fn(async () => ({ searchId: "7", results: [], statuses: [{ status: "failed" }] })),
     });
     const options = makeOptions();
     options.clientFactory = () => client;
 
     const failure = await new QueritFetchProvider(() => options).fetch({ url: "https://example.com/a" }).catch((error: unknown) => error);
     expect(webCode(failure)).toBe("WEB_PROVIDER_ERROR");
-    expect((failure as Error).message).toContain("failed");
+    expect((failure as Error).message).toMatch(/https:\/\/example\.com\/a: failed \[search_id: 7\]$/u);
   });
 
   it("throws WEB_PROVIDER_ERROR when nothing is returned", async () => {

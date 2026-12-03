@@ -246,6 +246,7 @@ export class QueritFetchProvider {
         throwIfAborted(signal);
         const options = this.resolveOptions();
         const client = await createClient(options, signal);
+        const requestedUrl = sanitizeErrorMessage(request.url);
         let response;
         try {
             response = await client.contents({
@@ -258,7 +259,7 @@ export class QueritFetchProvider {
         catch (error) {
             if (signal?.aborted === true || isAbortError(error))
                 throw aborted(signal, error);
-            throw new WebError(`Querit fetch failed: ${sanitizeErrorMessage(error)}`, "WEB_PROVIDER_ERROR", { cause: error });
+            throw new WebError(`Querit fetch failed for ${requestedUrl}: ${sanitizeErrorMessage(error)}`, "WEB_PROVIDER_ERROR", { cause: error });
         }
         options.observe?.({
             operation: "fetch",
@@ -266,11 +267,9 @@ export class QueritFetchProvider {
             ...(response.searchTime === undefined ? {} : { took: `${response.searchTime}s` }),
             ...(response.cost ? { cost: formatCost(response.cost) } : {}),
         });
-        // Match a status to its result by id, not by array position: not every
-        // requested URL produces a result.
-        const result = response.results.find((item) => item.content.length > 0) ?? response.results[0];
-        const succeeded = response.statuses.some((status) => status.status === "success");
-        if (succeeded && result !== undefined && result.content.length > 0) {
+        // A single-URL request can use the success status when either ID is absent.
+        const result = response.results.find((item) => item.content.length > 0 && response.statuses.some((status) => status.status === "success" && (item.id === undefined || status.id === undefined || item.id === status.id)));
+        if (result !== undefined) {
             const truncated = result.content.length > options.fetchMaxChars;
             const content = truncated ? `${result.content.slice(0, options.fetchMaxChars - 3)}...` : result.content;
             return {
@@ -281,7 +280,11 @@ export class QueritFetchProvider {
             };
         }
         const failed = response.statuses.find((status) => status.status !== undefined && status.status !== "success");
-        throw new WebError(failed ? `Querit could not retrieve the page: ${failed.status}` : "Querit returned no content for the requested URL.", "WEB_PROVIDER_ERROR");
+        const message = failed
+            ? `Querit could not retrieve ${requestedUrl}: ${sanitizeErrorMessage(failed.status)}`
+            : `Querit returned no content for ${requestedUrl}.`;
+        const trace = response.searchId ? ` [search_id: ${sanitizeErrorMessage(response.searchId)}]` : "";
+        throw new WebError(`${message}${trace}`, "WEB_PROVIDER_ERROR");
     }
 }
 async function hasApiKey(options) {

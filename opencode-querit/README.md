@@ -121,7 +121,7 @@ highlight_query:     Also return the passages of each page that answer this quer
 highlight_max_chars: Maximum highlight characters per page, 100–8000.
 ```
 
-Fetches page content for up to 10 HTTP(S) URLs through Querit's crawler. URLs with embedded credentials are rejected, and every fetched page is capped at `fetchMaxChars` chars. With `highlight_query` the matching passages of each page are listed above its content. The tool forwards OpenCode's abort signal, so an interrupted or stopped call cancels the request and any pending retry wait. Not every requested URL comes back: URLs without returned content are listed in the output.
+Fetches page content for up to 10 HTTP(S) URLs through Querit's crawler. URLs with embedded credentials are rejected, and every fetched page is capped at `fetchMaxChars` chars. With `highlight_query` the matching passages of each page are listed above its content. The tool forwards OpenCode's abort signal, so an interrupted or stopped call cancels the request and any pending retry wait. Failed crawls are shown above the page bodies. The output includes each known failed URL or its status ID, plus requested URLs without matching results in a partial batch.
 
 OpenCode checks permission for this tool under its own name, `web_fetch`; the permission rule of the built-in `webfetch` tool does not cover it.
 

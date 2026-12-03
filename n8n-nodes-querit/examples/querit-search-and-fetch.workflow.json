@@ -16,7 +16,6 @@
 				"count": 5,
 				"searchOptions": {
 					"includeContent": true,
-					"chunksPerDoc": 1,
 					"languages": ["english"],
 					"timeRange": "m1"
 				}

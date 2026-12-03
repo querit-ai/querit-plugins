@@ -1,4 +1,5 @@
 import type { IExecuteFunctions, IN8nHttpFullResponse } from 'n8n-workflow';
+import { sleep } from 'n8n-workflow';
 
 export const QUERIT_API_BASE_URL = 'https://api.querit.ai';
 
@@ -29,28 +30,60 @@ export const QUERIT_LANGUAGES = [
 	{ name: 'Japanese', value: 'japanese' },
 	{ name: 'Korean', value: 'korean' },
 	{ name: 'Portuguese', value: 'portuguese' },
+	{ name: 'Russian', value: 'russian' },
 	{ name: 'Spanish', value: 'spanish' },
 ] as const;
 
+export const QUERIT_RESOURCE_TAGS = [
+	{ name: 'GitHub', value: 'github' },
+	{ name: 'Q&A', value: 'qa' },
+] as const;
+
+const VERTICALS = ['code', 'finance'] as const;
+const RANK_PREFERENCES = ['relevance', 'freshness'] as const;
+const HIGHLIGHT_MIN_CHARACTERS = 100;
+const HIGHLIGHT_MAX_CHARACTERS = 8_000;
+const CONTENT_MAX_CHARS_LIMIT = 1_000_000;
 const SEARCH_RESPONSE_MAX_BYTES = 2 * 1024 * 1024;
 const CONTENTS_RESPONSE_MAX_BYTES = 10 * 1024 * 1024;
 const ERROR_RESPONSE_MAX_BYTES = 8 * 1024;
 const DEFAULT_REQUEST_TIMEOUT_MS = 70_000;
 const CONTENTS_REQUEST_TIMEOUT_SLACK_MS = 10_000;
+const RETRYABLE_STATUSES = new Set([429, 500, 503]);
+const MAX_RETRIES = 2;
+const BASE_RETRY_DELAY_MS = 500;
+const MAX_RETRY_DELAY_MS = 5_000;
 const TIME_RANGE_PATTERN = /^(?:[dwmy][1-9][0-9]*|\d{4}-\d{2}-\d{2}to\d{4}-\d{2}-\d{2})$/u;
 
 export type QueritContentFormat = 'html' | 'markdown' | 'text';
 
+interface QueritHighlights {
+	query?: string;
+	maxCharacters?: number;
+}
+
+interface QueritCost {
+	currency: 'USD';
+	total: number;
+}
+
 export interface QueritSearchRequest {
 	query: string;
 	count: number;
-	chunksPerDoc: number;
-	needContent: boolean;
+	/** @deprecated Use highlights for new workflows. */
+	chunksPerDoc?: number;
+	highlights: boolean | QueritHighlights;
+	needContent?: true;
+	contentMaxChars?: number;
+	needMarkdown?: true;
+	rank?: { preference: (typeof RANK_PREFERENCES)[number] };
 	filters?: {
 		sites?: { include?: string[]; exclude?: string[] };
 		timeRange?: { date: string };
 		geo?: { countries: { include: string[] } };
 		languages?: { include: string[] };
+		vertical?: (typeof VERTICALS)[number];
+		resourceTags?: { include: string[] };
 	};
 }
 
@@ -59,6 +92,8 @@ export interface QueritContentsRequest {
 	format: QueritContentFormat;
 	crawlTimeout: number;
 	extrasMeta: boolean;
+	contentMaxChars?: number;
+	highlights?: QueritHighlights;
 }
 
 export interface QueritSearchResult {
@@ -66,6 +101,9 @@ export interface QueritSearchResult {
 	url: string;
 	snippet: string;
 	sentences: string[];
+	highlights?: string[];
+	snippetMarkdown?: string[];
+	contentMarkdown?: string;
 	pageAge?: string;
 	siteName?: string;
 	siteIcon?: string;
@@ -76,6 +114,7 @@ export interface QueritSearchResponse {
 	results: QueritSearchResult[];
 	searchId?: string;
 	took?: string;
+	cost?: QueritCost;
 }
 
 export interface QueritContentMetadata {
@@ -90,6 +129,7 @@ export interface QueritContentItem {
 	id?: string;
 	url?: string;
 	content?: string;
+	highlights?: string[];
 	status?: string;
 	metadata?: QueritContentMetadata;
 }
@@ -98,12 +138,16 @@ export interface QueritContentsResponse {
 	items: QueritContentItem[];
 	searchId?: string;
 	searchTime?: number;
+	cost?: QueritCost;
 }
 
 export interface QueritHttpResponse {
-	body: unknown;
+	payload: Record<string, unknown>;
 	statusCode: number;
+	searchId?: string;
 }
+
+type QueritPath = '/v1/contents' | '/v1/search';
 
 export class QueritInputError extends Error {
 	constructor(message: string) {
@@ -143,8 +187,36 @@ export function buildSearchRequest(
 	}
 
 	const count = requiredInteger(countValue, 1, 20, 'Count');
-	const chunksPerDoc = optionalInteger(options.chunksPerDoc, 1, 1, 3, 'Chunks Per Result');
+	const chunksPerDoc = optionalInteger(options.chunksPerDoc, 1, 3, 'Chunks Per Result');
 	const needContent = optionalBoolean(options.includeContent, false, 'Include Content');
+	const contentMaxChars = optionalInteger(
+		options.contentMaxChars,
+		1,
+		CONTENT_MAX_CHARS_LIMIT,
+		'Content Max Characters',
+	);
+	if (contentMaxChars !== undefined && !needContent) {
+		throw new QueritInputError("The 'Content Max Characters' option requires 'Include Content'.");
+	}
+	const highlights = optionalBoolean(options.highlights, true, 'Include Highlights')
+		? (buildHighlights(options) ?? true)
+		: false;
+	const needMarkdown = optionalBoolean(options.needMarkdown, false, 'Include Markdown');
+	const vertical = optionalChoice(options.vertical, VERTICALS, 'Vertical');
+	const rank = optionalChoice(options.rank, RANK_PREFERENCES, 'Rank Preference');
+	if (vertical === 'code' && rank !== undefined) {
+		throw new QueritInputError(
+			"The 'Rank Preference' option supports general and finance searches.",
+		);
+	}
+	const resourceTags = normalizeEnumValues(
+		options.resourceTags,
+		new Set(QUERIT_RESOURCE_TAGS.map(({ value }) => value)),
+		'Resource Tags',
+	);
+	if (resourceTags.length > 0 && vertical !== 'code') {
+		throw new QueritInputError("The 'Resource Tags' option requires the 'Code' vertical.");
+	}
 	const includeDomains = normalizeDomains(options.includeDomains, 'Include Domains');
 	const excludeDomains = normalizeDomains(options.excludeDomains, 'Exclude Domains');
 	const countries = normalizeEnumValues(
@@ -169,12 +241,18 @@ export function buildSearchRequest(
 	if (timeRange !== undefined) filters.timeRange = { date: timeRange };
 	if (countries.length > 0) filters.geo = { countries: { include: countries } };
 	if (languages.length > 0) filters.languages = { include: languages };
+	if (vertical !== undefined) filters.vertical = vertical;
+	if (resourceTags.length > 0) filters.resourceTags = { include: resourceTags };
 
 	return {
 		query,
 		count,
-		chunksPerDoc,
-		needContent,
+		highlights,
+		...(chunksPerDoc === undefined ? {} : { chunksPerDoc }),
+		...(needContent ? { needContent: true } : {}),
+		...(contentMaxChars === undefined ? {} : { contentMaxChars }),
+		...(needMarkdown ? { needMarkdown: true } : {}),
+		...(rank === undefined ? {} : { rank: { preference: rank } }),
 		...(Object.keys(filters).length > 0 ? { filters } : {}),
 	};
 }
@@ -237,83 +315,139 @@ export function buildContentsRequest(
 	formatValue: string,
 	crawlTimeoutValue: number,
 	includeMetadataValue: boolean,
+	options: Record<string, unknown> = {},
 ): QueritContentsRequest {
 	if (formatValue !== 'html' && formatValue !== 'markdown' && formatValue !== 'text') {
 		throw new QueritInputError("The 'Format' parameter must be HTML, Markdown, or Text.");
 	}
+	const contentMaxChars = optionalInteger(
+		options.contentMaxChars,
+		1,
+		CONTENT_MAX_CHARS_LIMIT,
+		'Content Max Characters',
+	);
+	const highlights = options.highlights === false ? undefined : buildHighlights(options);
+	const includeHighlights = optionalBoolean(
+		options.highlights,
+		highlights !== undefined,
+		'Include Highlights',
+	);
 
 	return {
 		urls: normalizeRequestedUrls(urlValues),
 		format: formatValue,
 		crawlTimeout: requiredInteger(crawlTimeoutValue, 1, 60, 'Crawl Timeout'),
 		extrasMeta: optionalBoolean(includeMetadataValue, true, 'Include Metadata'),
+		...(contentMaxChars === undefined ? {} : { contentMaxChars }),
+		...(includeHighlights ? { highlights: highlights ?? {} } : {}),
+	};
+}
+
+function buildHighlights(options: Record<string, unknown>): QueritHighlights | undefined {
+	const rawQuery = options.highlightQuery;
+	if (rawQuery !== undefined && typeof rawQuery !== 'string') {
+		throw new QueritInputError("The 'Highlight Query' option must be text.");
+	}
+	const query = rawQuery?.trim();
+	if (query && query.length > 1_000) {
+		throw new QueritInputError("The 'Highlight Query' option cannot exceed 1,000 characters.");
+	}
+	const maxCharacters = optionalInteger(
+		options.highlightMaxCharacters,
+		HIGHLIGHT_MIN_CHARACTERS,
+		HIGHLIGHT_MAX_CHARACTERS,
+		'Highlight Max Characters',
+	);
+	if (!query && maxCharacters === undefined) return undefined;
+	return {
+		...(query ? { query } : {}),
+		...(maxCharacters === undefined ? {} : { maxCharacters }),
 	};
 }
 
 export async function queritApiRequest(
 	this: IExecuteFunctions,
-	path: '/v1/contents' | '/v1/search',
+	path: QueritPath,
 	body: QueritContentsRequest | QueritSearchRequest,
 	apiKey: string,
 ): Promise<QueritHttpResponse> {
-	let response: IN8nHttpFullResponse | undefined;
-	let requestError: unknown;
-	let requestFailed = false;
-	try {
-		const abortSignal = this.getExecutionCancelSignal();
-		const timeout =
-			path === '/v1/contents' && 'crawlTimeout' in body
-				? Math.max(
-						DEFAULT_REQUEST_TIMEOUT_MS,
-						body.urls.length * body.crawlTimeout * 1_000 + CONTENTS_REQUEST_TIMEOUT_SLACK_MS,
-					)
-				: DEFAULT_REQUEST_TIMEOUT_MS;
-		response = (await this.helpers.httpRequestWithAuthentication.call(this, 'queritApi', {
-			method: 'POST',
-			url: `${QUERIT_API_BASE_URL}${path}`,
-			headers: {
-				Accept: 'application/json',
-				'Content-Type': 'application/json',
-			},
-			body: JSON.stringify(body),
-			encoding: 'text',
-			json: false,
-			returnFullResponse: true,
-			ignoreHttpStatusErrors: true,
-			timeout,
-			sendCredentialsOnCrossOriginRedirect: false,
-			allowedDomains: 'api.querit.ai',
-			...(abortSignal === undefined ? {} : { abortSignal }),
-		})) as IN8nHttpFullResponse;
-	} catch (error) {
-		requestFailed = true;
-		requestError = error;
-	}
-
-	if (requestFailed) {
-		if (requestError instanceof QueritResponseError) throw requestError;
-		const statusCode = extractHttpStatus(requestError);
-		const cancelled = this.getExecutionCancelSignal()?.aborted === true;
-		const message = cancelled
+	const executionSignal = this.getExecutionCancelSignal();
+	const timeout =
+		path === '/v1/contents' && 'crawlTimeout' in body
+			? Math.max(
+					DEFAULT_REQUEST_TIMEOUT_MS,
+					body.urls.length * body.crawlTimeout * 1_000 + CONTENTS_REQUEST_TIMEOUT_SLACK_MS,
+				)
+			: DEFAULT_REQUEST_TIMEOUT_MS;
+	const deadline = AbortSignal.timeout(timeout);
+	const abortSignal = executionSignal ? AbortSignal.any([executionSignal, deadline]) : deadline;
+	const deadlineAt = Date.now() + timeout;
+	const interruptionMessage = () =>
+		executionSignal?.aborted
 			? 'The Querit request was cancelled.'
-			: `The Querit request could not be completed: ${safeErrorMessage(requestError, apiKey)}`;
-		throw new QueritResponseError(message, { statusCode });
-	}
-	if (!isRecord(response) || typeof response.statusCode !== 'number' || !('body' in response)) {
-		throw new QueritResponseError('Querit returned an invalid HTTP response.');
-	}
+			: `The Querit request timed out after ${timeout} ms.`;
 
-	return { body: response.body, statusCode: response.statusCode };
+	for (let attempt = 0; ; attempt += 1) {
+		let response: IN8nHttpFullResponse | undefined;
+		try {
+			abortSignal.throwIfAborted();
+			response = (await this.helpers.httpRequestWithAuthentication.call(this, 'queritApi', {
+				method: 'POST',
+				url: `${QUERIT_API_BASE_URL}${path}`,
+				headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+				body: JSON.stringify(body),
+				encoding: 'text',
+				json: false,
+				returnFullResponse: true,
+				ignoreHttpStatusErrors: true,
+				timeout: attempt === 0 ? timeout : Math.max(1, deadlineAt - Date.now()),
+				sendCredentialsOnCrossOriginRedirect: false,
+				allowedDomains: 'api.querit.ai',
+				abortSignal,
+			})) as IN8nHttpFullResponse;
+			if (!isRecord(response) || typeof response.statusCode !== 'number' || !('body' in response)) {
+				throw new QueritResponseError('Querit returned an invalid HTTP response.');
+			}
+			return parseEnvelope(response.body, response.statusCode, apiKey, path);
+		} catch (error) {
+			const failure =
+				error instanceof QueritResponseError
+					? error
+					: new QueritResponseError(
+							`The Querit request could not be completed: ${safeErrorMessage(error, apiKey)}`,
+							{ statusCode: extractHttpStatus(error) },
+						);
+			if (abortSignal.aborted) {
+				throw finalFailure(failure, attempt + 1, interruptionMessage());
+			}
+			const status = parseStatus(failure.errorCode) ?? failure.statusCode;
+			if (!RETRYABLE_STATUSES.has(status ?? 0) || attempt >= MAX_RETRIES) {
+				throw finalFailure(failure, attempt + 1);
+			}
+			const retryAfterMs = parseRetryAfter(response?.headers);
+			const ceiling = Math.min(MAX_RETRY_DELAY_MS, BASE_RETRY_DELAY_MS * 2 ** attempt);
+			const waitMs = retryAfterMs ?? Math.round(ceiling / 2 + Math.random() * (ceiling / 2));
+			if (waitMs > MAX_RETRY_DELAY_MS || waitMs >= deadlineAt - Date.now()) {
+				throw finalFailure(
+					failure,
+					attempt + 1,
+					`${failure.message} Retry delay exceeds the available time.`,
+				);
+			}
+			try {
+				await sleep(waitMs, abortSignal);
+			} catch {
+				throw finalFailure(failure, attempt + 1, interruptionMessage());
+			}
+		}
+	}
 }
 
 export function parseSearchResponse(
-	body: unknown,
-	statusCode: number,
+	{ payload, statusCode, searchId }: QueritHttpResponse,
 	requestedQuery: string,
-	apiKey = '',
 	maxResults = 20,
 ): QueritSearchResponse {
-	const { payload, searchId } = parseEnvelope(body, statusCode, apiKey, SEARCH_RESPONSE_MAX_BYTES);
 	const resultsContainer = payload.results;
 	if (!isRecord(resultsContainer) || !Array.isArray(resultsContainer.result)) {
 		throw new QueritResponseError('Querit search response is missing results.result.', {
@@ -332,12 +466,11 @@ export function parseSearchResponse(
 			title: sanitizedString(rawItem.title) ?? url,
 			url,
 			snippet: sanitizedString(rawItem.snippet) ?? '',
-			sentences: Array.isArray(rawItem.sentence)
-				? rawItem.sentence
-						.filter((entry): entry is string => typeof entry === 'string')
-						.map((entry) => sanitizeUntrustedText(entry))
-				: [],
+			sentences: sanitizedStringList(rawItem.sentence) ?? [],
 		};
+		assignIfDefined(result, 'highlights', sanitizedStringList(rawItem.highlights));
+		assignIfDefined(result, 'snippetMarkdown', sanitizedStringList(rawItem.snippet_markdown));
+		assignIfDefined(result, 'contentMarkdown', sanitizedString(rawItem.content_markdown));
 		assignIfDefined(result, 'pageAge', sanitizedString(rawItem.page_age));
 		assignIfDefined(result, 'siteName', sanitizedString(rawItem.site_name));
 		assignIfDefined(result, 'siteIcon', normalizeHttpUrl(rawItem.site_icon));
@@ -352,21 +485,15 @@ export function parseSearchResponse(
 	};
 	assignIfDefined(response, 'searchId', searchId);
 	assignIfDefined(response, 'took', sanitizedString(payload.took));
+	assignIfDefined(response, 'cost', normalizeCost(payload.cost));
 	return response;
 }
 
 export function parseContentsResponse(
-	body: unknown,
-	statusCode: number,
-	apiKey = '',
+	{ payload, statusCode, searchId }: QueritHttpResponse,
 	includeMetadata = true,
+	requestedUrls: readonly string[] = [],
 ): QueritContentsResponse {
-	const { payload, searchId } = parseEnvelope(
-		body,
-		statusCode,
-		apiKey,
-		CONTENTS_RESPONSE_MAX_BYTES,
-	);
 	if (!Array.isArray(payload.results) || !Array.isArray(payload.statuses)) {
 		throw new QueritResponseError('Querit contents response is missing results or statuses.', {
 			statusCode,
@@ -400,6 +527,7 @@ export function parseContentsResponse(
 				typeof rawResult.content === 'string' ? sanitizeUntrustedText(rawResult.content) : '',
 		};
 		assignIfDefined(item, 'id', id);
+		assignIfDefined(item, 'highlights', sanitizedStringList(rawResult.highlights));
 		assignIfDefined(item, 'status', statusIndex >= 0 ? statuses[statusIndex]?.status : undefined);
 
 		const metadata = includeMetadata ? normalizeMetadata(rawResult.extrasMeta) : undefined;
@@ -412,12 +540,16 @@ export function parseContentsResponse(
 		const item: QueritContentItem = {};
 		assignIfDefined(item, 'id', status.id);
 		assignIfDefined(item, 'status', status.status);
+		if (status.status === 'failed' && requestedUrls.length === 1 && statuses.length === 1) {
+			assignIfDefined(item, 'url', requestedUrls[0]);
+		}
 		items.push(item);
 	}
 
 	const response: QueritContentsResponse = { items };
 	assignIfDefined(response, 'searchId', searchId);
 	assignIfDefined(response, 'searchTime', optionalNumber(payload.searchTime));
+	assignIfDefined(response, 'cost', normalizeCost(payload.cost));
 	return response;
 }
 
@@ -435,20 +567,17 @@ export function safeErrorMessage(error: unknown, secret: string): string {
 	return redactSecret(message, secret).replace(/\s+/gu, ' ').trim().slice(0, 1_000);
 }
 
-interface ParsedEnvelope {
-	payload: Record<string, unknown>;
-	searchId?: string;
-}
-
-function parseEnvelope(
+export function parseEnvelope(
 	body: unknown,
 	statusCode: number,
 	apiKey: string,
-	successResponseMaxBytes: number,
-): ParsedEnvelope {
+	path: QueritPath,
+): QueritHttpResponse {
 	const text = responseBodyToText(body);
-	const maxBytes =
-		statusCode >= 200 && statusCode < 300 ? successResponseMaxBytes : ERROR_RESPONSE_MAX_BYTES;
+	const httpSucceeded = statusCode >= 200 && statusCode < 300;
+	const successResponseMaxBytes =
+		path === '/v1/search' ? SEARCH_RESPONSE_MAX_BYTES : CONTENTS_RESPONSE_MAX_BYTES;
+	const maxBytes = httpSucceeded ? successResponseMaxBytes : ERROR_RESPONSE_MAX_BYTES;
 	if (new TextEncoder().encode(text).byteLength > maxBytes) {
 		throw new QueritResponseError(`Querit response exceeds the ${maxBytes}-byte limit.`, {
 			statusCode,
@@ -465,10 +594,9 @@ function parseEnvelope(
 	}
 	if (jsonInvalid) {
 		const excerpt = redactSecret(text.slice(0, 500), apiKey).replace(/\s+/gu, ' ').trim();
-		const message =
-			statusCode >= 200 && statusCode < 300
-				? `Querit returned invalid JSON${excerpt ? `: ${excerpt}` : '.'}`
-				: `Querit request returned HTTP ${statusCode}${excerpt ? `: ${excerpt}` : '.'}`;
+		const message = httpSucceeded
+			? `Querit returned invalid JSON${excerpt ? `: ${excerpt}` : '.'}`
+			: `Querit request returned HTTP ${statusCode}${excerpt ? `: ${excerpt}` : '.'}`;
 		throw new QueritResponseError(message, { statusCode, searchId: rawSearchId });
 	}
 
@@ -482,9 +610,7 @@ function parseEnvelope(
 	const searchId = rawSearchId ?? normalizeSearchId(payload.search_id);
 	const hasErrorCode = Object.prototype.hasOwnProperty.call(payload, 'error_code');
 	const errorCode = optionalString(payload.error_code);
-	const applicationSucceeded =
-		errorCode !== undefined && Number.isFinite(Number(errorCode)) && Number(errorCode) === 200;
-	const httpSucceeded = statusCode >= 200 && statusCode < 300;
+	const applicationSucceeded = parseStatus(errorCode) === 200;
 	if (!httpSucceeded || (hasErrorCode && !applicationSucceeded)) {
 		const fallback = httpSucceeded
 			? `Querit returned application code ${errorCode ?? 'unknown'}.`
@@ -495,8 +621,41 @@ function parseEnvelope(
 
 	return {
 		payload,
+		statusCode,
 		...(searchId === undefined ? {} : { searchId }),
 	};
+}
+
+function parseStatus(value: unknown): number | undefined {
+	const text = optionalString(value)?.trim();
+	return text && /^[1-5]\d{2}$/u.test(text) ? Number(text) : undefined;
+}
+
+function finalFailure(
+	failure: QueritResponseError,
+	attempts: number,
+	message = failure.message,
+): QueritResponseError {
+	return new QueritResponseError(
+		attempts === 1 ? message : `Querit request failed after ${attempts} attempts: ${message}`,
+		{
+			statusCode: failure.statusCode,
+			errorCode: failure.errorCode,
+			searchId: failure.searchId,
+		},
+	);
+}
+
+function parseRetryAfter(headers: unknown): number | undefined {
+	if (!isRecord(headers)) return undefined;
+	const name = Object.keys(headers).find((key) => key.toLowerCase() === 'retry-after');
+	if (name === undefined) return undefined;
+	const value = headers[name];
+	const text = optionalString(Array.isArray(value) ? value[0] : value)?.trim();
+	if (!text) return undefined;
+	if (/^\d+(?:\.\d+)?$/u.test(text)) return Math.ceil(Number(text) * 1_000);
+	const date = Date.parse(text);
+	return Number.isFinite(date) ? Math.max(0, date - Date.now()) : undefined;
 }
 
 function responseBodyToText(body: unknown): string {
@@ -664,16 +823,28 @@ function requiredInteger(
 
 function optionalInteger(
 	value: unknown,
-	fallback: number,
 	minimum: number,
 	maximum: number,
 	fieldName: string,
-): number {
-	if (value === undefined) return fallback;
+): number | undefined {
+	if (value === undefined || value === null || value === '') return undefined;
 	if (typeof value !== 'number') {
 		throw new QueritInputError(`The '${fieldName}' option must be a number.`);
 	}
 	return requiredInteger(value, minimum, maximum, fieldName);
+}
+
+function optionalChoice<T extends string>(
+	value: unknown,
+	choices: readonly T[],
+	fieldName: string,
+): T | undefined {
+	if (value === undefined || value === '') return undefined;
+	const choice = choices.find((option) => option === value);
+	if (choice === undefined) {
+		throw new QueritInputError(`The '${fieldName}' option contains an unsupported value.`);
+	}
+	return choice;
 }
 
 function optionalBoolean(value: unknown, fallback: boolean, fieldName: string): boolean {
@@ -687,8 +858,8 @@ function optionalBoolean(value: unknown, fallback: boolean, fieldName: string): 
 function extractHttpStatus(error: unknown): number | undefined {
 	if (!isRecord(error)) return undefined;
 	for (const value of [error.httpCode, error.statusCode, error.status]) {
-		const status = Number(value);
-		if (Number.isInteger(status) && status >= 100 && status <= 599) return status;
+		const status = parseStatus(value);
+		if (status !== undefined) return status;
 	}
 	if (isRecord(error.response)) return extractHttpStatus(error.response);
 	return undefined;
@@ -712,6 +883,19 @@ function optionalString(value: unknown): string | undefined {
 function sanitizedString(value: unknown): string | undefined {
 	const text = optionalString(value);
 	return text === undefined ? undefined : sanitizeUntrustedText(text);
+}
+
+function sanitizedStringList(value: unknown): string[] | undefined {
+	if (!Array.isArray(value)) return undefined;
+	return value
+		.filter((entry): entry is string => typeof entry === 'string')
+		.map(sanitizeUntrustedText);
+}
+
+function normalizeCost(value: unknown): QueritCost | undefined {
+	if (!isRecord(value) || value.currency !== 'USD') return undefined;
+	const total = optionalNumber(value.total);
+	return total === undefined || total < 0 ? undefined : { currency: 'USD', total };
 }
 
 function optionalNumber(value: unknown): number | undefined {
