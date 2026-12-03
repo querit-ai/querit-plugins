@@ -143,7 +143,7 @@ describe("Pi extension", () => {
 
     await tool.execute("call", { query: "rate hikes", vertical: "finance" }, undefined, vi.fn(), {});
     expect(harness.search).toHaveBeenLastCalledWith(
-      { query: "rate hikes", count: 10, filters: { vertical: "finance" } },
+      { query: "rate hikes", count: 10, rank: { preference: "freshness" }, filters: { vertical: "finance" } },
       undefined,
     );
   });

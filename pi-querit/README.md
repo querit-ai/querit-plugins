@@ -182,7 +182,7 @@ Optional:
 
 Both tools mark remote data as untrusted, propagate Pi cancellation, enforce response-size limits, and cap model-visible output at Pi's 50KB/2000-line limit. If formatted output is truncated, the complete output is written to a uniquely named file inside a per-user temp folder (`pi-querit-<uid>` in the OS temp directory), readable only by that user. To keep search content private, that folder never accumulates files: the files a Pi process creates are deleted when that session shuts down (with a process-exit fallback), and leftovers from crashed runs are swept the next time the extension loads.
 
-Failures carry Querit's `search_id`, which its support team uses to trace a request. HTTP 429, 500, and 503 are retried with bounded exponential backoff, honoring `Retry-After`; 400, 401, 403, and 404 are never retried.
+Failures carry Querit's `search_id`, which its support team uses to trace a request. The client uses `error_code` to decide whether to retry and falls back to the HTTP status when needed. It retries 429, 500, and 503 with bounded exponential backoff and honors `Retry-After` within that budget.
 
 ## Development
 

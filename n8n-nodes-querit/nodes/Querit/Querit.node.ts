@@ -2,6 +2,7 @@ import type {
 	IDataObject,
 	IExecuteFunctions,
 	INodeExecutionData,
+	INodeProperties,
 	INodeType,
 	INodeTypeDescription,
 	JsonObject,
@@ -16,6 +17,7 @@ import {
 	queritApiRequest,
 	QUERIT_COUNTRIES,
 	QUERIT_LANGUAGES,
+	QUERIT_RESOURCE_TAGS,
 	QueritInputError,
 	QueritResponseError,
 	redactSecret,
@@ -25,6 +27,33 @@ import {
 	type QueritSearchResponse,
 	type QueritSearchResult,
 } from './GenericFunctions';
+
+const contentMaxCharacters: INodeProperties = {
+	displayName: 'Content Max Characters',
+	name: 'contentMaxChars',
+	type: 'number',
+	default: '',
+	description: 'Maximum body characters per page. Leave empty for the full available body.',
+	typeOptions: { minValue: 1, maxValue: 1_000_000, numberStepSize: 1 },
+};
+
+const highlightMaxCharacters: INodeProperties = {
+	displayName: 'Highlight Max Characters',
+	name: 'highlightMaxCharacters',
+	type: 'number',
+	default: '',
+	description: 'Maximum characters per highlight fragment. Leave empty to let Querit choose.',
+	typeOptions: { minValue: 100, maxValue: 8_000, numberStepSize: 1 },
+};
+
+const highlightQuery: INodeProperties = {
+	displayName: 'Highlight Query',
+	name: 'highlightQuery',
+	type: 'string',
+	default: '',
+	description: 'What to look for when selecting relevant passages',
+	typeOptions: { maxLength: 1000 },
+};
 
 export class Querit implements INodeType {
 	description: INodeTypeDescription = {
@@ -118,16 +147,20 @@ export class Querit implements INodeType {
 				},
 				options: [
 					{
-						displayName: 'Chunks Per Result',
+						displayName: 'Chunks Per Result (Deprecated)',
 						name: 'chunksPerDoc',
 						type: 'number',
-						default: 1,
-						description: 'Number of sentence-level content excerpts per result',
+						default: '',
+						description: 'Legacy summary chunk count. Use Include Highlights for new workflows.',
 						typeOptions: {
 							minValue: 1,
 							maxValue: 3,
 							numberStepSize: 1,
 						},
+					},
+					{
+						...contentMaxCharacters,
+						description: 'Maximum body characters per result. Requires Include Content.',
 					},
 					{
 						displayName: 'Countries',
@@ -145,6 +178,8 @@ export class Querit implements INodeType {
 						placeholder: 'e.g. example.com, docs.example.org',
 						description: 'Comma-separated domains to exclude from search results',
 					},
+					highlightMaxCharacters,
+					highlightQuery,
 					{
 						displayName: 'Include Content',
 						name: 'includeContent',
@@ -161,12 +196,46 @@ export class Querit implements INodeType {
 						description: 'Comma-separated domains to include in search results',
 					},
 					{
+						displayName: 'Include Highlights',
+						name: 'highlights',
+						type: 'boolean',
+						default: true,
+						description: 'Whether to return query-focused fragments of each result',
+					},
+					{
+						displayName: 'Include Markdown',
+						name: 'needMarkdown',
+						type: 'boolean',
+						default: false,
+						description: 'Whether to request Markdown snippets and body text on Enterprise plans',
+					},
+					{
 						displayName: 'Languages',
 						name: 'languages',
 						type: 'multiOptions',
 						default: [],
 						description: 'Languages to include in search results',
 						options: [...QUERIT_LANGUAGES],
+					},
+					{
+						displayName: 'Rank Preference',
+						name: 'rank',
+						type: 'options',
+						default: '',
+						description: 'Boost freshness or relevance in general and finance searches',
+						options: [
+							{ name: 'Default', value: '' },
+							{ name: 'Freshness', value: 'freshness' },
+							{ name: 'Relevance', value: 'relevance' },
+						],
+					},
+					{
+						displayName: 'Resource Tags',
+						name: 'resourceTags',
+						type: 'multiOptions',
+						default: [],
+						description: 'Resources to include in the Code vertical',
+						options: [...QUERIT_RESOURCE_TAGS],
 					},
 					{
 						displayName: 'Time Range',
@@ -176,6 +245,18 @@ export class Querit implements INodeType {
 						placeholder: 'e.g. d7',
 						description:
 							'Relative range such as d7, w2, m3, or y1, or an inclusive YYYY-MM-DDtoYYYY-MM-DD range',
+					},
+					{
+						displayName: 'Vertical',
+						name: 'vertical',
+						type: 'options',
+						default: '',
+						description: 'Select a data source for the search',
+						options: [
+							{ name: 'Code', value: 'code' },
+							{ name: 'Finance', value: 'finance' },
+							{ name: 'General', value: '' },
+						],
 					},
 				],
 			},
@@ -270,6 +351,30 @@ export class Querit implements INodeType {
 					},
 				},
 			},
+			{
+				displayName: 'Content Options',
+				name: 'contentOptions',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
+				displayOptions: { show: { operation: ['fetch'] } },
+				options: [
+					contentMaxCharacters,
+					{
+						...highlightMaxCharacters,
+						description:
+							'Maximum total highlight characters per page. Leave empty to let Querit choose.',
+					},
+					highlightQuery,
+					{
+						displayName: 'Include Highlights',
+						name: 'highlights',
+						type: 'boolean',
+						default: true,
+						description: 'Whether to extract relevant passages from each page',
+					},
+				],
+			},
 		],
 	};
 
@@ -301,13 +406,7 @@ export class Querit implements INodeType {
 					) as IDataObject;
 					const request = buildSearchRequest(query, count, searchOptions);
 					const response = await queritApiRequest.call(this, '/v1/search', request, apiKey);
-					const normalized = parseSearchResponse(
-						response.body,
-						response.statusCode,
-						request.query,
-						apiKey,
-						request.count,
-					);
+					const normalized = parseSearchResponse(response, request.query, request.count);
 					if (normalized.results.length === 0) {
 						returnData.push({
 							json: toEmptySearchJson(normalized),
@@ -328,14 +427,20 @@ export class Querit implements INodeType {
 					const format = this.getNodeParameter('format', itemIndex) as string;
 					const crawlTimeout = this.getNodeParameter('crawlTimeout', itemIndex) as number;
 					const includeMetadata = this.getNodeParameter('includeMetadata', itemIndex) as boolean;
-					const request = buildContentsRequest(urls, format, crawlTimeout, includeMetadata);
-					const response = await queritApiRequest.call(this, '/v1/contents', request, apiKey);
-					const normalized = parseContentsResponse(
-						response.body,
-						response.statusCode,
-						apiKey,
-						request.extrasMeta,
+					const contentOptions = this.getNodeParameter(
+						'contentOptions',
+						itemIndex,
+						{},
+					) as IDataObject;
+					const request = buildContentsRequest(
+						urls,
+						format,
+						crawlTimeout,
+						includeMetadata,
+						contentOptions,
 					);
+					const response = await queritApiRequest.call(this, '/v1/contents', request, apiKey);
+					const normalized = parseContentsResponse(response, request.extrasMeta, request.urls);
 					if (normalized.items.length === 0) {
 						returnData.push({
 							json: toEmptyContentsJson(normalized, request.urls, request.format),
@@ -378,6 +483,7 @@ function toEmptySearchJson(response: QueritSearchResponse): IDataObject {
 		results: [],
 		...(response.searchId === undefined ? {} : { searchId: response.searchId }),
 		...(response.took === undefined ? {} : { took: response.took }),
+		...(response.cost === undefined ? {} : { cost: { ...response.cost } }),
 	};
 }
 
@@ -388,11 +494,15 @@ function toSearchJson(response: QueritSearchResponse, result: QueritSearchResult
 		url: result.url,
 		snippet: result.snippet,
 		sentences: result.sentences,
+		...(result.highlights === undefined ? {} : { highlights: result.highlights }),
+		...(result.snippetMarkdown === undefined ? {} : { snippetMarkdown: result.snippetMarkdown }),
+		...(result.contentMarkdown === undefined ? {} : { contentMarkdown: result.contentMarkdown }),
 		...(result.pageAge === undefined ? {} : { pageAge: result.pageAge }),
 		...(result.siteName === undefined ? {} : { siteName: result.siteName }),
 		...(result.siteIcon === undefined ? {} : { siteIcon: result.siteIcon }),
 		...(response.searchId === undefined ? {} : { searchId: response.searchId }),
 		...(response.took === undefined ? {} : { took: response.took }),
+		...(response.cost === undefined ? {} : { cost: { ...response.cost } }),
 	};
 }
 
@@ -407,6 +517,7 @@ function toEmptyContentsJson(
 		format,
 		...(response.searchId === undefined ? {} : { searchId: response.searchId }),
 		...(response.searchTime === undefined ? {} : { searchTime: response.searchTime }),
+		...(response.cost === undefined ? {} : { cost: { ...response.cost } }),
 	};
 }
 
@@ -420,10 +531,12 @@ function toContentJson(
 		...(item.id === undefined ? {} : { id: item.id }),
 		...(item.url === undefined ? {} : { url: item.url }),
 		...(item.content === undefined ? {} : { content: item.content }),
+		...(item.highlights === undefined ? {} : { highlights: item.highlights }),
 		...(item.status === undefined ? {} : { status: item.status }),
 		...(item.metadata === undefined ? {} : { metadata: { ...item.metadata } }),
 		...(response.searchId === undefined ? {} : { searchId: response.searchId }),
 		...(response.searchTime === undefined ? {} : { searchTime: response.searchTime }),
+		...(response.cost === undefined ? {} : { cost: { ...response.cost } }),
 	};
 }
 
@@ -438,7 +551,8 @@ function toNodeError(
 		const responseError = error instanceof QueritResponseError ? error : undefined;
 		const existingHttpCode = error instanceof NodeApiError ? error.httpCode : null;
 		const statusCode = responseError?.statusCode ?? parseHttpCode(existingHttpCode);
-		const safeMessage = redactSecret(message, apiKey);
+		const searchId = responseError?.searchId;
+		const safeMessage = `${redactSecret(message, apiKey)}${searchId ? ` [search_id: ${redactSecret(searchId, apiKey)}]` : ''}`;
 		const errorResponse: JsonObject = {
 			message: safeMessage,
 			...(statusCode === undefined ? {} : { statusCode }),

@@ -21,10 +21,11 @@ const MAX_DELAY_MS = 5_000;
  * to retry it or turn it into the error Zapier sees.
  */
 class SearchFailure extends Error {
-  constructor(message, { code, status, retryAfterMs, searchId } = {}) {
+  constructor(message, { code, status, errorCode, retryAfterMs, searchId } = {}) {
     super(message);
     this.code = code;
     this.status = status;
+    this.errorCode = errorCode;
     this.retryAfterMs = retryAfterMs;
     this.searchId = searchId;
   }
@@ -65,7 +66,7 @@ const searchQuerit = async (z, bundle, requestBody) => {
       failure = error;
     }
 
-    if (RETRYABLE_STATUSES.has(failure.status) && attempt < MAX_RETRIES) {
+    if (RETRYABLE_STATUSES.has(failure.errorCode ?? failure.status) && attempt < MAX_RETRIES) {
       const waitMs = retryDelayMs(failure.retryAfterMs, attempt);
       if (waitMs !== undefined) {
         await sleep(waitMs);
@@ -124,21 +125,19 @@ const attemptSearch = async (z, apiKey, requestBody) => {
   try {
     text = await response.text();
   } catch (error) {
-    throwPlatformError(
-      z,
-      `Could not read the Querit response: ${messageOf(error)}`,
-      apiKey,
-      'QueritResponseError',
-      response.status,
+    throw new SearchFailure(
+      sanitizeErrorMessage(`Could not read the Querit response: ${messageOf(error)}`, apiKey),
+      { code: 'QueritResponseError', status: response.status, retryAfterMs: parseRetryAfter(response.headers.get('retry-after')) },
     );
   }
 
   const httpStatus = response.status >= 200 && response.status < 300 ? undefined : response.status;
-  const fail = (message, code, status = httpStatus) => new SearchFailure(
+  const fail = (message, code, status = httpStatus, errorCode) => new SearchFailure(
     sanitizeErrorMessage(message, apiKey) || 'Querit request failed.',
     {
       code,
       status,
+      errorCode,
       retryAfterMs: parseRetryAfter(response.headers.get('retry-after')),
       searchId: extractSearchId(text),
     },
@@ -161,24 +160,17 @@ const attemptSearch = async (z, apiKey, requestBody) => {
   if (!isRecord(payload)) throw fail('Querit returned an invalid response object.', 'QueritResponseError');
 
   const hasApiErrorCode = Object.prototype.hasOwnProperty.call(payload, 'error_code');
-  const apiErrorCode = optionalString(payload.error_code);
-  const numericApiErrorCode = apiErrorCode === undefined ? Number.NaN : Number(apiErrorCode);
+  const apiErrorCode = optionalString(payload.error_code)?.trim();
+  const errorCode = apiErrorCode && /^[1-5]\d{2}$/u.test(apiErrorCode) ? Number(apiErrorCode) : undefined;
 
   // Querit asks clients to check error_code even on an HTTP 200.
-  if (httpStatus !== undefined || (hasApiErrorCode && numericApiErrorCode !== 200)) {
-    const apiErrorStatus = Number.isInteger(numericApiErrorCode)
-      && numericApiErrorCode >= 400
-      && numericApiErrorCode <= 599
-      ? numericApiErrorCode
-      : undefined;
-    // error_code is the request's own verdict, and the status a retry is decided on; the
-    // HTTP status stands in when the body carries no usable code.
-    const status = httpStatus ?? apiErrorStatus;
+  if (httpStatus !== undefined || (hasApiErrorCode && errorCode !== 200)) {
+    const status = errorCode !== undefined && errorCode !== 200 ? errorCode : httpStatus;
     const detail = optionalString(payload.error_msg);
     const fallback = httpStatus === undefined
       ? `Querit API request failed with error code ${apiErrorCode || 'unknown'}.`
       : `Querit API request failed with HTTP ${response.status}.`;
-    throw fail(detail || fallback, statusErrorCode(status), status);
+    throw fail(detail || fallback, statusErrorCode(status), status, errorCode);
   }
 
   try {
@@ -198,10 +190,12 @@ const toPlatformError = (z, failure) => {
     ? `${failure.message} [search_id: ${failure.searchId}]`
     : failure.message;
 
-  if (failure.status !== 429) return new z.errors.Error(message, failure.code, failure.status);
+  if ((failure.errorCode ?? failure.status) !== 429) {
+    return new z.errors.Error(message, failure.code, failure.status);
+  }
   return new z.errors.ThrottledError(
     message,
-    failure.retryAfterMs === undefined ? undefined : Math.floor(failure.retryAfterMs / 1000),
+    failure.retryAfterMs === undefined ? undefined : Math.ceil(failure.retryAfterMs / 1000),
   );
 };
 

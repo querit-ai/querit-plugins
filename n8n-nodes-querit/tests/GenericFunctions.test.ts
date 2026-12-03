@@ -4,14 +4,26 @@ import {
 	buildContentsRequest,
 	buildSearchRequest,
 	normalizeRequestedUrls,
-	parseContentsResponse,
-	parseSearchResponse,
+	parseContentsResponse as normalizeContentsResponse,
+	parseEnvelope,
+	parseSearchResponse as normalizeSearchResponse,
 	queritApiRequest,
 	QueritInputError,
 	QueritResponseError,
 } from '../nodes/Querit/GenericFunctions';
 
 const TEST_KEY = ['unit', 'test', 'token'].join('-');
+
+function parseSearchResponse(body: unknown, status: number, query: string, apiKey = '') {
+	return normalizeSearchResponse(parseEnvelope(body, status, apiKey, '/v1/search'), query);
+}
+
+function parseContentsResponse(body: unknown, status: number, apiKey = '', includeMetadata = true) {
+	return normalizeContentsResponse(
+		parseEnvelope(body, status, apiKey, '/v1/contents'),
+		includeMetadata,
+	);
+}
 
 function createRequestContext(
 	requestMock: ReturnType<typeof vi.fn>,
@@ -26,15 +38,34 @@ function createRequestContext(
 }
 
 describe('Querit request helpers', () => {
+	it('defaults to five results with highlights and sends legacy chunks only when selected', () => {
+		expect(buildSearchRequest('query', 5, { chunksPerDoc: '' })).toEqual({
+			query: 'query',
+			count: 5,
+			highlights: true,
+		});
+		expect(buildSearchRequest('query', 5, { highlights: false, highlightQuery: 'focus' })).toEqual({
+			query: 'query',
+			count: 5,
+			highlights: false,
+		});
+	});
+
 	it('builds the documented search request and normalizes filters', () => {
 		expect(
 			buildSearchRequest('  n8n automation  ', 5, {
 				chunksPerDoc: 2,
 				includeContent: true,
+				contentMaxChars: 2_000,
+				highlightQuery: '  workflow steps  ',
+				highlightMaxCharacters: 500,
+				needMarkdown: true,
+				vertical: 'finance',
+				rank: 'freshness',
 				includeDomains: 'HTTPS://Example.COM/path, example.com',
 				excludeDomains: 'blocked.example',
 				countries: ['united states'],
-				languages: ['english', 'english'],
+				languages: ['english', 'russian', 'english'],
 				timeRange: 'd7',
 			}),
 		).toEqual({
@@ -42,6 +73,10 @@ describe('Querit request helpers', () => {
 			count: 5,
 			chunksPerDoc: 2,
 			needContent: true,
+			contentMaxChars: 2_000,
+			highlights: { query: 'workflow steps', maxCharacters: 500 },
+			needMarkdown: true,
+			rank: { preference: 'freshness' },
 			filters: {
 				sites: {
 					include: ['example.com'],
@@ -49,9 +84,27 @@ describe('Querit request helpers', () => {
 				},
 				timeRange: { date: 'd7' },
 				geo: { countries: { include: ['united states'] } },
-				languages: { include: ['english'] },
+				languages: { include: ['english', 'russian'] },
+				vertical: 'finance',
 			},
 		});
+	});
+
+	it('sends resource tags with code search and validates dependent options', () => {
+		expect(
+			buildSearchRequest('query', 5, { vertical: 'code', resourceTags: ['github'] }),
+		).toMatchObject({
+			filters: { vertical: 'code', resourceTags: { include: ['github'] } },
+		});
+		expect(() => buildSearchRequest('query', 5, { vertical: 'code', rank: 'freshness' })).toThrow(
+			'Rank Preference',
+		);
+		expect(() => buildSearchRequest('query', 5, { resourceTags: ['github'] })).toThrow(
+			'Resource Tags',
+		);
+		expect(() => buildSearchRequest('query', 5, { contentMaxChars: 100 })).toThrow(
+			'Include Content',
+		);
 	});
 
 	it('rejects invalid search parameters', () => {
@@ -91,6 +144,20 @@ describe('Querit request helpers', () => {
 			crawlTimeout: 10,
 			extrasMeta: true,
 		});
+		expect(
+			buildContentsRequest(['https://example.com'], 'text', 10, false, {
+				contentMaxChars: 2_000,
+				highlightQuery: 'passage',
+				highlightMaxCharacters: 800,
+			}),
+		).toEqual({
+			urls: ['https://example.com/'],
+			format: 'text',
+			crawlTimeout: 10,
+			extrasMeta: false,
+			contentMaxChars: 2_000,
+			highlights: { query: 'passage', maxCharacters: 800 },
+		});
 	});
 });
 
@@ -119,8 +186,8 @@ describe('Querit HTTP requests', () => {
 
 	it('uses the execution signal and reports cancellation explicitly', async () => {
 		const controller = new AbortController();
-		controller.abort();
 		const requestMock = vi.fn(async () => {
+			controller.abort();
 			throw new Error(`cancelled ${TEST_KEY}`);
 		});
 		const context = createRequestContext(requestMock, controller.signal);
@@ -132,7 +199,48 @@ describe('Querit HTTP requests', () => {
 			string,
 			Record<string, unknown>,
 		];
-		expect(requestOptions.abortSignal).toBe(controller.signal);
+		expect(requestOptions.abortSignal).toHaveProperty('aborted', true);
+	});
+
+	it('uses the body error_code to decide whether to retry', async () => {
+		const request = buildSearchRequest('query', 5);
+		const transient = vi
+			.fn()
+			.mockResolvedValueOnce({
+				statusCode: 400,
+				body: '{"error_code":503}',
+				headers: { 'Retry-After': '0' },
+			})
+			.mockResolvedValueOnce({
+				statusCode: 200,
+				body: '{"error_code":200,"results":{"result":[]}}',
+			});
+		await expect(
+			queritApiRequest.call(createRequestContext(transient), '/v1/search', request, TEST_KEY),
+		).resolves.toMatchObject({ statusCode: 200 });
+		expect(transient).toHaveBeenCalledTimes(2);
+
+		const permanent = vi.fn().mockResolvedValue({
+			statusCode: 503,
+			body: '{"error_code":400,"error_msg":"invalid query","search_id":9007199254740993123}',
+		});
+		await expect(
+			queritApiRequest.call(createRequestContext(permanent), '/v1/search', request, TEST_KEY),
+		).rejects.toMatchObject({ errorCode: '400', searchId: '9007199254740993123' });
+		expect(permanent).toHaveBeenCalledOnce();
+	});
+
+	it('ends a Contents request when Retry-After exceeds the delay budget', async () => {
+		const requestMock = vi.fn().mockResolvedValue({
+			statusCode: 503,
+			body: '{"error_code":503,"search_id":12}',
+			headers: { 'retry-after': '30' },
+		});
+		const request = buildContentsRequest(['https://example.com/'], 'text', 10, false);
+		await expect(
+			queritApiRequest.call(createRequestContext(requestMock), '/v1/contents', request, TEST_KEY),
+		).rejects.toMatchObject({ message: expect.stringContaining('Retry delay'), searchId: '12' });
+		expect(requestMock).toHaveBeenCalledOnce();
 	});
 });
 

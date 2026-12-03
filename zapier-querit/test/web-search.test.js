@@ -526,8 +526,8 @@ describe('Find Web Search Results', () => {
   });
 
   // Querit documents error_code as matching the HTTP status, and asks for it to be checked on a 200 too.
-  it('retries a transient error_code carried in an HTTP 200 response', async () => {
-    replyToSearch(200, { error_code: 503, error_msg: 'Querit is temporarily unavailable.', search_id: 9 });
+  it.each([200, 400])('retries a transient error_code carried in an HTTP %i response', async (status) => {
+    replyToSearch(status, { error_code: 503, error_msg: 'Querit is temporarily unavailable.', search_id: 9 });
     replyToSearch(200, { error_code: 200, results: { result: [{ url: 'https://example.com/a' }] } });
     const waits = recordBackoffWaits();
 
@@ -535,8 +535,8 @@ describe('Find Web Search Results', () => {
     expect(waits).toHaveLength(1);
   });
 
-  it('does not retry a permanent error_code carried in an HTTP 200 response', async () => {
-    const requests = alwaysReply(200, {
+  it.each([200, 503])('does not retry a permanent error_code carried in an HTTP %i response', async (status) => {
+    const requests = alwaysReply(status, {
       error_code: 403,
       error_msg: 'No Search API access.',
       search_id: 9,

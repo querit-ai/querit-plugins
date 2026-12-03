@@ -57,11 +57,12 @@ describe("formatContentsResponse", () => {
   it("lists requested URLs that returned no content", () => {
     const output = formatContentsResponse(
       contentsResponse,
-      ["https://example.com/page", "https://example.com/missing"],
+      ["https://example.com/page", "https://example.com/page?id=2"],
       "text",
     );
     expect(output).toContain("## URLs without returned content");
-    expect(output).toContain("- https://example.com/missing");
+    expect(output).toContain("- https://example.com/page?id=2");
+    expect(output).toContain("URL unavailable | ID: 2");
     // A status without a result is still counted; nothing is matched by array position.
     expect(output).toContain("Returned: 1 | Successful: 1 | Failed: 1");
   });

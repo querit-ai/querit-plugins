@@ -153,6 +153,7 @@ export interface QueritClientOptions {
 }
 export declare class QueritApiError extends Error {
     readonly status?: number;
+    readonly errorCode?: number;
     readonly searchId?: string;
     /** Wait the server asked for through `Retry-After`, when it sent one. */
     readonly retryAfterMs?: number;
@@ -160,6 +161,7 @@ export declare class QueritApiError extends Error {
     readonly attempts: number;
     constructor(message: string, options?: {
         status?: number;
+        errorCode?: number;
         searchId?: string;
         retryAfterMs?: number;
         attempts?: number;

@@ -67,19 +67,21 @@ describe("response formatting", () => {
     const text = formatContentsResponse({
       searchId: "123",
       results: [{
-        url: "https://example.com/",
+        url: "https://example.com/page?id=1",
         content: "# Page body",
         highlights: ["the answer"],
         metadata: { title: "Example page" },
       }],
       statuses: [{ id: "1", status: "success" }, { id: "2", status: "failed" }],
       searchTime: 2,
-    }, ["https://example.com/", "https://missing.example/"], "markdown");
+    }, ["https://example.com/page?id=1", "https://example.com/page?id=2"], "markdown");
 
     expect(text).toContain("BEGIN PAGE CONTENT");
     expect(text).toContain("# Page body");
     expect(text).toContain("- the answer");
-    expect(text).toContain("https://missing.example/");
+    expect(text).toContain("URL unavailable | ID: 2");
+    expect(text).toContain("- https://example.com/page?id=2");
+    expect(text.indexOf("## Failed crawls")).toBeLessThan(text.indexOf("BEGIN PAGE CONTENT"));
   });
 
   it("truncates UTF-8 without exceeding the byte budget", () => {

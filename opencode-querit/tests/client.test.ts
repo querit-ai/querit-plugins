@@ -26,8 +26,8 @@ function transientFailure(status: number, headers: Record<string, string> = {}):
 }
 
 /** A failure delivered on an HTTP 200: only the body's error_code names it. */
-function businessFailure(code: number): Response {
-  return jsonResponse({ error_code: code, error_msg: `business ${code}`, search_id: 11 });
+function businessFailure(code: number, status = 200): Response {
+  return jsonResponse({ error_code: code, error_msg: `business ${code}`, search_id: 11 }, { status });
 }
 
 const success = (): Response => jsonResponse({ error_code: 200, results: { result: [{ url: "https://example.com/" }] } });
@@ -284,8 +284,8 @@ describe("QueritClient", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it("treats a non-200 error_code on an HTTP 200 as that failure, without retrying a 403", async () => {
-    const { fetchMock, client } = fastRetryClient(businessFailure(403));
+  it.each([200, 503])("uses a permanent error_code on HTTP %i without retrying", async (status) => {
+    const { fetchMock, client } = fastRetryClient(businessFailure(403, status));
 
     await expect(client.search({ query: "pi" })).rejects.toMatchObject({
       status: 403,
@@ -296,8 +296,8 @@ describe("QueritClient", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it("retries an HTTP 200 whose body reports error_code 429", async () => {
-    const { fetchMock, client } = fastRetryClient(businessFailure(429), businessFailure(500), success());
+  it.each([200, 400])("retries an HTTP %i whose body reports a transient error_code", async (status) => {
+    const { fetchMock, client } = fastRetryClient(businessFailure(429, status), businessFailure(500, status), success());
 
     const response = await client.search({ query: "pi" });
 
@@ -305,14 +305,14 @@ describe("QueritClient", () => {
     expect(response.results).toHaveLength(1);
   });
 
-  it("trusts the HTTP status over the body when the response is not OK", async () => {
+  it("reports an HTTP failure without retrying when error_code is 200", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
-      jsonResponse({ error_code: 200, error_msg: "upstream disagreed" }, { status: 502 }),
+      jsonResponse({ error_code: 200, error_msg: "upstream disagreed" }, { status: 503 }),
     );
     const client = new QueritClient({ apiKey: TEST_KEY, fetchImpl: fetchMock });
 
     await expect(client.search({ query: "pi" })).rejects.toMatchObject({
-      status: 502,
+      status: 503,
       attempts: 1,
       message: "upstream disagreed",
     });
@@ -415,8 +415,9 @@ describe("QueritClient", () => {
     const controller = new AbortController();
 
     const request = client.search({ query: "pi" }, controller.signal);
+    await vi.advanceTimersByTimeAsync(0);
     controller.abort();
-    await expect(request).rejects.toMatchObject({ name: "QueritApiError", message: "Querit request was cancelled." });
+    await expect(request).rejects.toMatchObject({ name: "QueritApiError", message: "Querit request was cancelled. [search_id: 5]" });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(fetchMock).toHaveBeenCalledOnce();
   });

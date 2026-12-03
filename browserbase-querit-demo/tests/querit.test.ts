@@ -27,7 +27,6 @@ describe("QueritSearchAdapter", () => {
     expect(JSON.parse(String(init?.body))).toEqual({
       query: "browser docs",
       count: 5,
-      chunksPerDoc: 1,
       needContent: true,
     });
     expect(response).toEqual({
@@ -72,9 +71,18 @@ describe("QueritSearchAdapter", () => {
       name: "QueritApiError",
       searchId: "7",
       status: 401,
-      message: "invalid [REDACTED]",
+      message: "invalid [REDACTED] [search_id: 7]",
     });
     expect(String(error)).not.toContain(apiKey);
+  });
+
+  it("retries a temporary API error based on the JSON code", async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ error_code: 503 }, { status: 400, headers: { "retry-after": "0" } }))
+      .mockResolvedValueOnce(jsonResponse({ error_code: 200, results: { result: [] } }));
+    const adapter = new QueritSearchAdapter({ apiKey: "test-key", fetchImpl: fetchMock });
+    await expect(adapter.search("browser docs")).resolves.toMatchObject({ results: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("redacts the API key from network errors", async () => {

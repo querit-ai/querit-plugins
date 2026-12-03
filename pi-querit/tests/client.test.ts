@@ -235,6 +235,26 @@ describe("QueritClient", () => {
     expect(result.results).toHaveLength(1);
   });
 
+  it("uses error_code to decide retries when the HTTP status disagrees", async () => {
+    const refused = fastRetryClient(jsonResponse(
+      { error_code: 400, error_msg: "bad parameter", search_id: 9 },
+      { status: 503 },
+    ));
+    await expect(refused.client.search({ query: "pi" })).rejects.toMatchObject({
+      status: 400,
+      message: "bad parameter [search_id: 9]",
+      attempts: 1,
+    });
+    expect(refused.fetchMock).toHaveBeenCalledOnce();
+
+    const temporary = fastRetryClient(
+      jsonResponse({ error_code: 503 }, { status: 400 }),
+      jsonResponse({ error_code: 200, results: { result: [] } }),
+    );
+    await expect(temporary.client.search({ query: "pi" })).resolves.toMatchObject({ results: [] });
+    expect(temporary.fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("gives up after the default budget of two retries and reports the attempt count", async () => {
     const { fetchMock, client } = fastRetryClient(transientFailure(503), transientFailure(503), transientFailure(503));
 
@@ -319,10 +339,11 @@ describe("QueritClient", () => {
     const controller = new AbortController();
 
     const request = client.search({ query: "pi" }, controller.signal);
+    await vi.advanceTimersByTimeAsync(0);
     controller.abort();
     await expect(request).rejects.toMatchObject({
       name: "QueritApiError",
-      message: "Querit request was cancelled.",
+      message: "Querit request was cancelled. [search_id: 5]",
     });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(fetchMock).toHaveBeenCalledOnce();

@@ -101,6 +101,28 @@ describe('Querit node metadata and credentials', () => {
 });
 
 describe('Querit node execution', () => {
+	it('includes the requested address in a failed single-URL result', async () => {
+		const url = 'https://example.com/article?id=2';
+		const { context } = createContext(
+			{
+				operation: 'fetch',
+				urls: { url: [{ value: url }] },
+				format: 'text',
+				crawlTimeout: 10,
+				includeMetadata: false,
+			},
+			[
+				httpResponse(
+					'{"error_code":200,"results":[],"statuses":[{"id":"page-1","status":"failed"}]}',
+				),
+			],
+		);
+
+		expect(await new Querit().execute.call(context)).toEqual([
+			[{ json: { format: 'text', id: 'page-1', url, status: 'failed' }, pairedItem: { item: 0 } }],
+		]);
+	});
+
 	it('flattens unique search results and preserves search ID and pairing', async () => {
 		const { context, requestMock } = createContext(
 			{
@@ -111,7 +133,7 @@ describe('Querit node execution', () => {
 			},
 			[
 				httpResponse(
-					'{"error_code":200,"search_id":9007199254740993123,"results":{"result":[{"url":"https://example.com/a","title":"A","snippet":"One","sentence":["Excerpt"]},{"url":"https://example.com/a#duplicate","title":"Duplicate"}]}}',
+					'{"error_code":200,"search_id":9007199254740993123,"cost":{"currency":"USD","total":0},"results":{"result":[{"url":"https://example.com/a","title":"A","snippet":"One","sentence":["Excerpt"],"highlights":["Passage"],"snippet_markdown":["**One**"],"content_markdown":"# Page"},{"url":"https://example.com/a#duplicate","title":"Duplicate"}]}}',
 				),
 			],
 		);
@@ -127,7 +149,11 @@ describe('Querit node execution', () => {
 						url: 'https://example.com/a',
 						snippet: 'One',
 						sentences: ['Excerpt'],
+						highlights: ['Passage'],
+						snippetMarkdown: ['**One**'],
+						contentMarkdown: '# Page',
 						searchId: '9007199254740993123',
+						cost: { currency: 'USD', total: 0 },
 					},
 					pairedItem: { item: 0 },
 				},
@@ -151,6 +177,7 @@ describe('Querit node execution', () => {
 			count: 5,
 			chunksPerDoc: 1,
 			needContent: true,
+			highlights: true,
 		});
 	});
 
@@ -170,11 +197,13 @@ describe('Querit node execution', () => {
 					JSON.stringify({
 						error_code: 200,
 						search_id: 8,
+						cost: { currency: 'USD', total: 0.000001 },
 						results: [
 							{
 								id: 'one',
 								url: 'https://example.com',
 								content: '# Example',
+								highlights: ['Example'],
 								extrasMeta: { title: 'Example' },
 							},
 						],
@@ -197,10 +226,12 @@ describe('Querit node execution', () => {
 					id: 'one',
 					url: 'https://example.com/',
 					content: '# Example',
+					highlights: ['Example'],
 					status: 'success',
 					metadata: { title: 'Example' },
 					searchId: '8',
 					searchTime: 0.5,
+					cost: { currency: 'USD', total: 0.000001 },
 				},
 				pairedItem: { item: 0 },
 			},
@@ -211,6 +242,7 @@ describe('Querit node execution', () => {
 					status: 'failed',
 					searchId: '8',
 					searchTime: 0.5,
+					cost: { currency: 'USD', total: 0.000001 },
 				},
 				pairedItem: { item: 0 },
 			},
@@ -331,7 +363,7 @@ describe('Querit node execution', () => {
 
 		expect(result[0]?.[0]).toMatchObject({
 			json: {
-				error: 'credential [REDACTED] rejected',
+				error: 'credential [REDACTED] rejected [search_id: 9]',
 				details:
 					'Querit code 401, search ID 9. Check the node inputs and credentials, then try again.',
 			},
@@ -367,7 +399,7 @@ describe('Querit node execution', () => {
 		}
 
 		expect(caught).toBeInstanceOf(NodeApiError);
-		expect((caught as Error).message).toBe('credential [REDACTED] rejected');
+		expect((caught as Error).message).toBe('credential [REDACTED] rejected [search_id: 9]');
 		expect((caught as Error).message).not.toContain(TEST_KEY);
 		expect(caught).toMatchObject({
 			context: { itemIndex: 0 },
