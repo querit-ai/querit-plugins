@@ -124,11 +124,12 @@ describe("formatContentsResponse", () => {
   it("lists URLs without returned content", () => {
     const output = formatContentsResponse(
       response,
-      ["https://example.com/page", "https://example.com/missing"],
+      ["https://example.com/page", "https://example.com:8443/page"],
       "text",
     );
     expect(output).toContain("## URLs without returned content");
-    expect(output).toContain("- https://example.com/missing");
+    expect(output).toContain("- https://example.com:8443/page");
+    expect(output).toContain("URL unavailable | ID: 2");
   });
 });
 

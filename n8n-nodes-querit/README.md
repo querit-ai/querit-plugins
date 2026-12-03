@@ -34,36 +34,51 @@ The credential adds `Authorization: Bearer <key>` to Querit requests. n8n encryp
 
 Calls `POST https://api.querit.ai/v1/search`.
 
-| Parameter         | Required | Description                                                                         |
-| ----------------- | -------- | ----------------------------------------------------------------------------------- |
-| Query             | Yes      | Search query, up to 1,000 characters                                                |
-| Count             | No       | Maximum results, from 1 to 20; default `5`                                          |
-| Chunks Per Result | No       | Sentence-level excerpts per result, from 1 to 3; default `1`                        |
-| Countries         | No       | Country targeting from Querit's supported list                                      |
-| Exclude Domains   | No       | Comma-separated domain blacklist                                                    |
-| Include Content   | No       | Requests sentence-level excerpts; default `false`                                   |
-| Include Domains   | No       | Comma-separated domain whitelist                                                    |
-| Languages         | No       | Language filters from Querit's supported list                                       |
-| Time Range        | No       | Relative range (`d7`, `w2`, `m3`, `y1`) or inclusive `YYYY-MM-DDtoYYYY-MM-DD` range |
+| Parameter                      | Required | Description                                                                                     |
+| ------------------------------ | -------- | ----------------------------------------------------------------------------------------------- |
+| Query                          | Yes      | Search query, up to 1,000 characters                                                            |
+| Count                          | No       | Maximum results from 1 to 20. Defaults to `5`.                                                  |
+| Chunks Per Result (Deprecated) | No       | Legacy summary chunks per result. Sent only when set. Use Include Highlights for new workflows. |
+| Content Max Characters         | No       | Body text limit per result from 1 to 1,000,000. Requires Include Content.                       |
+| Countries                      | No       | Country targeting from Querit's supported list                                                  |
+| Exclude Domains                | No       | Comma-separated domain blacklist                                                                |
+| Highlight Max Characters       | No       | Maximum characters per highlight fragment, from 100 to 8,000.                                   |
+| Highlight Query                | No       | Focus for highlight extraction. Defaults to the search query.                                   |
+| Include Content                | No       | Requests body text as sentences. Defaults to `false`.                                           |
+| Include Domains                | No       | Comma-separated domain whitelist                                                                |
+| Include Highlights             | No       | Requests query-focused fragments. Defaults to `true`.                                           |
+| Include Markdown               | No       | Requests a Markdown snippet and body text on Enterprise plans.                                  |
+| Languages                      | No       | Language filters from Querit's supported list                                                   |
+| Rank Preference                | No       | Boosts freshness or relevance for general and finance results.                                  |
+| Resource Tags                  | No       | Restricts code results to GitHub or Q&A pages.                                                  |
+| Time Range                     | No       | Relative range (`d7`, `w2`, `m3`, `y1`) or inclusive `YYYY-MM-DDtoYYYY-MM-DD` range             |
+| Vertical                       | No       | Selects the Code or Finance data source. Defaults to general search.                            |
 
-The node validates Querit's nested payload, keeps the exact `search_id` even when it exceeds JavaScript's safe integer range, accepts only HTTP(S) result URLs, removes URL fragments, and deduplicates normalized URLs. Each result becomes one n8n item with `query`, `title`, `url`, `snippet`, `sentences`, optional source fields, `searchId`, and server timing when available. If a successful response contains no usable result URLs, the node emits one paired `{ query, results: [] }` summary instead of dropping the input item.
+The node validates Querit's nested payload, keeps the exact `search_id` even when it exceeds JavaScript's safe integer range, accepts only HTTP(S) result URLs, removes URL fragments, and deduplicates normalized URLs. Each result becomes one n8n item with `query`, `title`, `url`, `snippet`, `sentences`, optional `highlights`, `snippetMarkdown`, `contentMarkdown`, source fields, `searchId`, and server timing when available. A successful response with no usable result URLs emits one paired `{ query, results: [] }` summary.
 
 ### Fetch Content
 
 Calls `POST https://api.querit.ai/v1/contents`.
 
-| Parameter        | Required | Description                                                               |
-| ---------------- | -------- | ------------------------------------------------------------------------- |
-| URLs             | Yes      | One to 10 unique HTTP(S) URLs; embedded URL credentials are rejected      |
-| Format           | No       | `HTML`, `Markdown` (default), or `Text`                                   |
-| Crawl Timeout    | No       | Per-page timeout from 1 to 60 seconds; default `10`                       |
-| Include Metadata | No       | Includes page title, publication time, site name, and icon when available |
+| Parameter                | Required | Description                                                                                       |
+| ------------------------ | -------- | ------------------------------------------------------------------------------------------------- |
+| URLs                     | Yes      | One to 10 unique HTTP(S) URLs; embedded URL credentials are rejected                              |
+| Format                   | No       | `HTML`, `Markdown` (default), or `Text`                                                           |
+| Crawl Timeout            | No       | Per-page timeout from 1 to 60 seconds; default `10`                                               |
+| Include Metadata         | No       | Includes page title, publication time, site name, and icon when available                         |
+| Content Max Characters   | No       | Maximum body characters per URL, from 1 to 1,000,000.                                             |
+| Include Highlights       | No       | Extracts relevant passages. Adding a query or character limit also enables extraction by default. |
+| Highlight Query          | No       | Focus for highlight extraction from each page.                                                    |
+| Highlight Max Characters | No       | Maximum total highlight characters per URL, from 100 to 8,000.                                    |
 
-Each returned page becomes one n8n item with its `id`, normalized `url`, `content`, status, optional `metadata`, `searchId`, format, and server timing. Querit status records that do not have a matching content result are also emitted as items, so failed crawls are not silently discarded. If a successful response has neither usable results nor statuses, the node emits one paired `{ urls, items: [] }` summary.
+Each returned page becomes one n8n item with its `id`, normalized `url`, `content`, status, optional `metadata` and `highlights`, `searchId`, format, and server timing. Unmatched status records are emitted as separate items. For a single failed URL the item also includes the requested address. A successful response with no usable results or statuses emits one paired `{ urls, items: [] }` summary.
+
+Both operations include `cost` with `currency` and `total` when Querit reports it, including an explicit `total: 0`. The amount is the total for the request and is repeated across the items linked to that request.
 
 ## Error handling and security
 
 - HTTP failures and Querit responses where `error_code` is present and not `200` become `NodeApiError` instances.
+- Retries use Querit's `error_code`, with the HTTP status as a fallback. The node retries 429, 500, and 503 up to twice with bounded backoff and honors `Retry-After` within that budget. API errors include the request's `search_id` when available.
 - Invalid inputs, unsupported URL schemes, malformed user parameters, and unknown operations become `NodeOperationError` instances.
 - Malformed JSON and structurally invalid successful payloads fail explicitly.
 - When **Continue On Fail** is enabled, the node returns a paired error item instead of stopping the workflow.

@@ -340,17 +340,16 @@ describe("QueritClient failures", () => {
     });
   });
 
-  it("reads the verdict from error_code even on an HTTP 200, retrying only the transient codes", async () => {
-    // Querit documents error_code as matching the HTTP status, and asks for it to be checked on a 200 too.
+  it.each([[200, 200], [400, 503]])("uses error_code for temporary HTTP %i and permanent HTTP %i failures", async (temporaryStatus, permanentStatus) => {
     const success = jsonResponse({ error_code: 200, results: { result: [] } });
     const rateLimited = fastRetryClient(
-      jsonResponse({ error_code: "429", error_msg: "rate limited", search_id: 9 }),
+      jsonResponse({ error_code: "429", error_msg: "rate limited", search_id: 9 }, temporaryStatus),
       success,
     );
     await expect(rateLimited.client.search({ query: "q" })).resolves.toMatchObject({ results: [] });
     expect(rateLimited.fetchImpl).toHaveBeenCalledTimes(2);
 
-    const badRequest = fastRetryClient(jsonResponse({ error_code: "400", error_msg: "bad parameter", search_id: 10 }));
+    const badRequest = fastRetryClient(jsonResponse({ error_code: "400", error_msg: "bad parameter", search_id: 10 }, permanentStatus));
     await expect(badRequest.client.search({ query: "q" })).rejects.toMatchObject({
       message: "bad parameter [search_id: 10]",
       status: 400,
@@ -586,10 +585,11 @@ describe("QueritClient retries", () => {
     const controller = new AbortController();
 
     const request = client.search({ query: "test" }, controller.signal);
+    await vi.advanceTimersByTimeAsync(0);
     controller.abort();
     await expect(request).rejects.toMatchObject({
       name: "QueritApiError",
-      message: "Querit request was cancelled.",
+      message: "Querit request was cancelled. [search_id: 5]",
     });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(fetchImpl).toHaveBeenCalledOnce();

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { IntegrationError } from "./errors.js";
 import { redactSecrets, safeErrorMessage } from "./security.js";
 import type { SearchAdapter, SearchCandidate, SearchResponse } from "./types.js";
@@ -7,6 +8,10 @@ const DEFAULT_RESULT_COUNT = 5;
 const DEFAULT_TIMEOUT_MS = 70_000;
 const ERROR_RESPONSE_MAX_BYTES = 8 * 1_024;
 const SEARCH_RESPONSE_MAX_BYTES = 2 * 1_024 * 1_024;
+const RETRYABLE_STATUSES = new Set([429, 500, 503]);
+const MAX_RETRIES = 2;
+const BASE_RETRY_DELAY_MS = 500;
+const MAX_RETRY_DELAY_MS = 5_000;
 
 export interface QueritSearchAdapterOptions {
   apiKey: string;
@@ -19,15 +24,25 @@ export interface QueritSearchAdapterOptions {
 export class QueritApiError extends IntegrationError {
   readonly searchId: string | undefined;
   readonly status: number | undefined;
+  readonly errorCode: number | undefined;
+  readonly retryAfterMs: number | undefined;
 
   constructor(
     message: string,
-    options: { cause?: unknown; searchId?: string; status?: number } = {},
+    options: {
+      cause?: unknown;
+      searchId?: string | undefined;
+      status?: number | undefined;
+      errorCode?: number | undefined;
+      retryAfterMs?: number | undefined;
+    } = {},
   ) {
     super("QUERIT_API_ERROR", message, options.cause === undefined ? {} : { cause: options.cause });
     this.name = "QueritApiError";
     this.searchId = options.searchId;
     this.status = options.status;
+    this.errorCode = options.errorCode;
+    this.retryAfterMs = options.retryAfterMs;
   }
 }
 
@@ -56,6 +71,34 @@ export class QueritSearchAdapter implements SearchAdapter {
 
   async search(query: string): Promise<SearchResponse> {
     const timeoutSignal = AbortSignal.timeout(this.timeoutMs);
+    for (let attempt = 0; ; attempt += 1) {
+      let failure: QueritApiError;
+      try {
+        return await this.attemptSearch(query, timeoutSignal);
+      } catch (error) {
+        if (!(error instanceof QueritApiError)) throw error;
+        failure = error;
+      }
+
+      const status = failure.errorCode ?? failure.status;
+      if (timeoutSignal.aborted || !RETRYABLE_STATUSES.has(status ?? 0) || attempt >= MAX_RETRIES) {
+        throw finalFailure(failure, attempt + 1);
+      }
+
+      const ceiling = Math.min(MAX_RETRY_DELAY_MS, BASE_RETRY_DELAY_MS * 2 ** attempt);
+      const waitMs = failure.retryAfterMs ?? Math.round(ceiling / 2 + Math.random() * (ceiling / 2));
+      if (waitMs > MAX_RETRY_DELAY_MS) {
+        throw finalFailure(failure, attempt + 1, `${failure.message} Retry-After exceeds the retry delay limit.`);
+      }
+      try {
+        await sleep(waitMs, undefined, { signal: timeoutSignal });
+      } catch {
+        throw finalFailure(failure, attempt + 1, `Querit request timed out after ${this.timeoutMs} ms.`);
+      }
+    }
+  }
+
+  private async attemptSearch(query: string, timeoutSignal: AbortSignal): Promise<SearchResponse> {
     let response: Response;
 
     try {
@@ -63,7 +106,6 @@ export class QueritSearchAdapter implements SearchAdapter {
         body: JSON.stringify({
           query,
           count: this.count,
-          chunksPerDoc: 1,
           needContent: true,
         }),
         headers: {
@@ -91,6 +133,7 @@ export class QueritSearchAdapter implements SearchAdapter {
       throw new QueritApiError(`Could not read the Querit response: ${safeErrorMessage(error, [this.apiKey])}`, {
         cause: error,
         status: response.status,
+        retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
       });
     }
 
@@ -109,6 +152,7 @@ export class QueritSearchAdapter implements SearchAdapter {
           cause: error,
           ...(searchId === undefined ? {} : { searchId }),
           status: response.status,
+          retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
         },
       );
     }
@@ -117,24 +161,48 @@ export class QueritSearchAdapter implements SearchAdapter {
       throw new QueritApiError("Querit returned an invalid response object.", {
         ...(searchId === undefined ? {} : { searchId }),
         status: response.status,
+        retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
       });
     }
 
-    const errorCode = optionalString(payload.error_code);
-    const numericErrorCode = errorCode === undefined ? undefined : Number(errorCode);
-    if (!response.ok || (Number.isFinite(numericErrorCode) && numericErrorCode !== 200)) {
+    const rawErrorCode = optionalString(payload.error_code)?.trim();
+    const errorCode = rawErrorCode && /^[1-5]\d{2}$/u.test(rawErrorCode) ? Number(rawErrorCode) : undefined;
+    if (!response.ok || (errorCode !== undefined && errorCode !== 200)) {
       const message = redactSecrets(
         optionalString(payload.error_msg) ?? `Querit API request failed with HTTP ${response.status}.`,
         [this.apiKey],
       );
       throw new QueritApiError(message, {
         ...(searchId === undefined ? {} : { searchId }),
-        status: response.status,
+        status: errorCode !== undefined && errorCode !== 200 ? errorCode : response.status,
+        errorCode,
+        retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
       });
     }
 
     return normalizeSearchResponse(payload, query, searchId);
   }
+}
+
+function finalFailure(failure: QueritApiError, attempts: number, detail = failure.message): QueritApiError {
+  if (attempts === 1 && detail === failure.message && failure.searchId === undefined) return failure;
+  const attemptsPrefix = attempts > 1 ? `Querit request failed after ${attempts} attempts: ` : "";
+  const idSuffix = failure.searchId ? ` [search_id: ${failure.searchId}]` : "";
+  return new QueritApiError(`${attemptsPrefix}${detail}${idSuffix}`, {
+    cause: failure,
+    status: failure.status,
+    errorCode: failure.errorCode,
+    searchId: failure.searchId,
+    retryAfterMs: failure.retryAfterMs,
+  });
+}
+
+function parseRetryAfter(value: string | null): number | undefined {
+  if (value === null) return undefined;
+  const text = value.trim();
+  if (/^\d+(?:\.\d+)?$/u.test(text)) return Math.ceil(Number(text) * 1_000);
+  const date = Date.parse(text);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : undefined;
 }
 
 async function readResponseText(response: Response, maxBytes: number): Promise<string> {
@@ -211,7 +279,7 @@ function normalizeSearchResponse(
 }
 
 function extractSearchId(text: string): string | undefined {
-  const match = /"search_id"\s*:\s*(?:"([^"]+)"|(-?\d+))/.exec(text);
+  const match = /"search_id"\s*:\s*(?:"(-?\d+)"|(-?\d+))/u.exec(text);
   return match?.[1] ?? match?.[2];
 }
 

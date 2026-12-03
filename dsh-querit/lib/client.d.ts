@@ -144,6 +144,7 @@ export interface QueritClientOptions {
 }
 export declare class QueritApiError extends Error {
     readonly status?: number;
+    readonly errorCode?: number;
     readonly searchId?: string;
     /** Wait the server asked for through `Retry-After`, when it sent one. */
     readonly retryAfterMs?: number;
@@ -151,6 +152,7 @@ export declare class QueritApiError extends Error {
     readonly attempts: number;
     constructor(message: string, options?: {
         status?: number;
+        errorCode?: number;
         searchId?: string;
         retryAfterMs?: number;
         attempts?: number;
@@ -173,8 +175,7 @@ export declare class QueritClient {
     private postJson;
     private attempt;
     /**
-     * Marks an API failure with its status and Retry-After so postJson can decide whether to
-     * retry, and puts search_id in the message: support needs it to trace the request.
+     * Carries the application code, HTTP fallback and Retry-After into the retry loop.
      */
     private apiError;
 }
