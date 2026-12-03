@@ -57,6 +57,17 @@ The search query must be 1–500 characters; anything longer fails with `INVALID
 
 `.env.example` documents the two variable names with blank values. The application does not load `.env` files automatically. Never pass keys in the query or commit a populated environment file.
 
+## Call Querit directly
+
+The JSON modes accept the documented request fields and return the API response, including optional cost and crawl statuses. They require only `QUERIT_API_KEY`. The CLI preserves `search_id` as a string so large request IDs retain every digit.
+
+```bash
+npm start -- --search-json '{"query":"Browserbase Playwright documentation","highlights":{"maxCharacters":300}}'
+npm start -- --contents-json '{"urls":["https://example.com/"],"format":"markdown","extrasMeta":true,"contentMaxChars":2000}'
+```
+
+The Contents mode accepts up to 10 public HTTP(S) URLs. Refer to the [Search API](https://www.querit.ai/en/docs/reference/post-for-coding-agents) and [Contents API](https://www.querit.ai/en/docs/reference/contents-for-coding-agents) for the available request fields.
+
 ## Output
 
 Successful runs write the screenshot to `artifacts/evidence.png` and print JSON shaped like this:
@@ -86,6 +97,8 @@ Successful runs write the screenshot to `artifacts/evidence.png` and print JSON 
 ```
 
 Open `inspectorUrl` to inspect the Browserbase session recording and logs. A rendered title, URL, and screenshot are browser evidence for the visit; they are not an independent endorsement of a page's claims.
+
+The citation also includes Search timing and cost when Querit reports them.
 
 ## Why combine them?
 

@@ -269,7 +269,7 @@ describe("QueritClient responses", () => {
             publishTime: "2026-01-01",
           },
         },
-        { id: "duplicate", url: "https://example.com/a", content: "ignored" },
+        { id: "1", url: "https://example.com/a", content: "ignored" },
       ],
       statuses: [{ id: "1", status: "success" }],
       searchTime: 1.2,

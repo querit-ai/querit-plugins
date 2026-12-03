@@ -148,6 +148,34 @@ describe("Pi extension", () => {
     );
   });
 
+  it("forwards per-call highlight refinements and filters", async () => {
+    const harness = await createHarness({
+      configSettings: { search: { highlights: true, countries: ["united states"] } },
+    });
+    await harness.tools.get("web_search")!.execute("call", {
+      query: "TypeScript",
+      vertical: "code",
+      resource_tags: ["github"],
+      languages: ["russian"],
+      countries: [],
+      highlight_query: "types",
+      highlight_max_chars: 300,
+      need_content: true,
+      max_chars: 600,
+    }, undefined, vi.fn(), {});
+    expect(harness.search).toHaveBeenCalledWith({
+      query: "TypeScript",
+      highlights: { query: "types", maxCharacters: 300 },
+      needContent: true,
+      contentMaxChars: 600,
+      filters: {
+        vertical: "code",
+        resourceTags: { include: ["github"] },
+        languages: { include: ["russian"] },
+      },
+    }, undefined);
+  });
+
   it("declares the documented parameter bounds and read-only annotations", async () => {
     const harness = await createHarness();
     const search = harness.tools.get("web_search")!.parameters as {

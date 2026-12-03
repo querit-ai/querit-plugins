@@ -37,7 +37,7 @@ Calls `POST https://api.querit.ai/v1/search`.
 | Parameter                      | Required | Description                                                                                     |
 | ------------------------------ | -------- | ----------------------------------------------------------------------------------------------- |
 | Query                          | Yes      | Search query, up to 1,000 characters                                                            |
-| Count                          | No       | Maximum results from 1 to 20. Defaults to `5`.                                                  |
+| Count                          | No       | Maximum results from 1 to 100. Defaults to `5`.                                                 |
 | Chunks Per Result (Deprecated) | No       | Legacy summary chunks per result. Sent only when set. Use Include Highlights for new workflows. |
 | Content Max Characters         | No       | Body text limit per result from 1 to 1,000,000. Requires Include Content.                       |
 | Countries                      | No       | Country targeting from Querit's supported list                                                  |
@@ -52,6 +52,7 @@ Calls `POST https://api.querit.ai/v1/search`.
 | Rank Preference                | No       | Boosts freshness or relevance for general and finance results.                                  |
 | Resource Tags                  | No       | Restricts code results to GitHub or Q&A pages.                                                  |
 | Time Range                     | No       | Relative range (`d7`, `w2`, `m3`, `y1`) or inclusive `YYYY-MM-DDtoYYYY-MM-DD` range             |
+| Use Server Default Count       | No       | Omit Count and let Querit choose the result limit.                                              |
 | Vertical                       | No       | Selects the Code or Finance data source. Defaults to general search.                            |
 
 The node validates Querit's nested payload, keeps the exact `search_id` even when it exceeds JavaScript's safe integer range, accepts only HTTP(S) result URLs, removes URL fragments, and deduplicates normalized URLs. Each result becomes one n8n item with `query`, `title`, `url`, `snippet`, `sentences`, optional `highlights`, `snippetMarkdown`, `contentMarkdown`, source fields, `searchId`, and server timing when available. A successful response with no usable result URLs emits one paired `{ query, results: [] }` summary.

@@ -4,8 +4,8 @@ import { sanitizeUntrustedText } from "./sanitize.js";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const OUTPUT_TRUNCATION_MARKER = "\n[Output truncated by the Querit plugin.]";
-/** Room for an 8,000-character highlight plus the truncation ellipsis. */
-const MAX_HIGHLIGHT_BYTES = 8_192;
+/** An 8,000-code-point highlight can take up to 32,000 UTF-8 bytes. */
+const MAX_HIGHLIGHT_BYTES = 32_000;
 
 interface SearchFormatOptions {
   /** True when a requested rank preference was withheld because the code vertical rejects it. */
@@ -33,6 +33,7 @@ export function formatSearchResponse(response: QueritSearchResponse, options: Se
     lines.push(`URL: ${truncateUtf8(sanitizeUntrustedText(result.url), 4_096)}`);
 
     if (result.siteName) lines.push(`Source: ${singleLine(result.siteName, 512)}`);
+    if (result.siteIcon) lines.push(`Site icon URL: ${singleLine(result.siteIcon, 4_096)}`);
     // page_age is a plaintext UTC+0 time, not ISO-8601: label it so it is not read as local time.
     if (result.pageAge) lines.push(`Page age (UTC): ${singleLine(result.pageAge, 512)}`);
 
@@ -95,7 +96,12 @@ export function formatContentsResponse(
     const title = result.metadata?.title || result.url;
     lines.push("", `## ${index + 1}. ${singleLine(title, 512)}`);
     lines.push(`URL: ${truncateUtf8(sanitizeUntrustedText(result.url), 4_096)}`);
+    if (result.id) lines.push(`Fetch ID: ${singleLine(result.id, 128)}`);
+    if (result.metadata?.url && result.metadata.url !== result.url) {
+      lines.push(`Metadata URL: ${singleLine(result.metadata.url, 4_096)}`);
+    }
     if (result.metadata?.siteName) lines.push(`Site: ${singleLine(result.metadata.siteName, 512)}`);
+    if (result.metadata?.siteIcon) lines.push(`Site icon URL: ${singleLine(result.metadata.siteIcon, 4_096)}`);
     if (result.metadata?.publishTime) lines.push(`Published: ${singleLine(result.metadata.publishTime, 128)}`);
     appendBullets(lines, "Highlights:", result.highlights, MAX_HIGHLIGHT_BYTES);
     lines.push(`Format: ${format}`, "", "--- BEGIN UNTRUSTED PAGE CONTENT ---");

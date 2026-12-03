@@ -4,7 +4,8 @@
  * every remote string is sanitized and length-capped before it is returned.
  * @module opencode-querit/format
  */
-import { type QueritContentsResponse, type QueritFetchFormat } from "./client.js";
+import { type QueritContentsResponse, type QueritFetchFormat, type QueritSearchResponse } from "./client.js";
+export declare function formatSearchResponse(response: QueritSearchResponse): string;
 export declare function formatContentsResponse(response: QueritContentsResponse, requestedUrls: string[], format: QueritFetchFormat): string;
 export declare function truncateUtf8(value: string, maxBytes: number): string;
 /** Cap a rendered tool output in chars; returns the text unchanged when under the cap. */

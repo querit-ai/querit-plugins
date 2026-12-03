@@ -5,6 +5,7 @@ import {
   QUERIT_PROVIDER_ID,
   buildSearchRequest,
   createQueritFetchTool,
+  createQueritSearchTool,
   createQueritWebSearchProvider,
   normalizeRequestedUrls,
   toWebSearchResults,
@@ -73,7 +74,7 @@ afterEach(() => {
 function harness(options: Record<string, unknown> = {}) {
   const providers: QueritWebSearchProvider[] = [];
   const defaultSets: Array<string | false> = [];
-  const tools: Array<ReturnType<typeof createQueritFetchTool>> = [];
+  const tools: Array<ReturnType<typeof createQueritFetchTool> | ReturnType<typeof createQueritSearchTool>> = [];
   const disposed: string[] = [];
 
   const registration = (label: string) => ({ dispose: vi.fn(async () => void disposed.push(label)) });
@@ -108,12 +109,12 @@ function harness(options: Record<string, unknown> = {}) {
 }
 
 describe("QueritPlugin setup", () => {
-  it("registers the Querit websearch provider and the web_fetch tool", async () => {
+  it("registers the Querit websearch provider and both custom tools", async () => {
     const h = harness({ apiKey: TEST_KEY });
     const cleanup = await QueritPlugin.setup(h.context);
     expect(h.providers.map((provider) => provider.id)).toEqual([QUERIT_PROVIDER_ID]);
     expect(h.providers[0]?.name).toBe("Querit");
-    expect(h.tools.map((tool) => tool.name)).toEqual(["web_fetch"]);
+    expect(h.tools.map((tool) => tool.name)).toEqual(["web_fetch", "querit_search"]);
     expect(h.defaultSets).toEqual([]);
 
     await cleanup?.();
@@ -129,6 +130,34 @@ describe("QueritPlugin setup", () => {
   it("fails plugin load on invalid options", async () => {
     const h = harness({ apiKey: TEST_KEY, count: QUERIT_COUNT_LIMIT + 1 });
     await expect(QueritPlugin.setup(h.context)).rejects.toThrow("count must be an integer");
+  });
+});
+
+describe("querit_search", () => {
+  it("passes per-call highlight options and returns request metadata for empty results", async () => {
+    const mock = client();
+    vi.mocked(mock.search).mockResolvedValue(searchResponse({
+      results: [],
+      searchId: "9007199254740993123",
+      took: "5ms",
+      cost: { currency: "USD", total: 0 },
+    }));
+    const tool = createQueritSearchTool(pluginOptions(mock));
+    const result = await tool.execute({
+      query: "TypeScript",
+      vertical: "code",
+      resourceTags: ["github"],
+      highlights: { query: "types", maxCharacters: 300 },
+    }, toolContext());
+    expect(mock.search).toHaveBeenCalledWith({
+      query: "TypeScript",
+      highlights: { query: "types", maxCharacters: 300 },
+      filters: { vertical: "code", resourceTags: { include: ["github"] } },
+    }, expect.any(AbortSignal));
+    expect(result.metadata).toMatchObject({
+      resultCount: 0, searchId: "9007199254740993123", took: "5ms", cost: { currency: "USD", total: 0 },
+    });
+    expect(result.content).toContain("Cost: USD 0.000000");
   });
 });
 

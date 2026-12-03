@@ -45,6 +45,7 @@ import {
   normalizeDomains,
   type QueritProviderOptions,
 } from "./provider.js";
+import { registerQueritTools } from "./tools.js";
 
 // The providers leave through the package entry for scripts that drive them directly.
 export { QueritFetchProvider, QueritSearchProvider } from "./provider.js";
@@ -252,6 +253,10 @@ export function apply(ctx: Context, config: Config): void {
   // the host generating one from the schema.
   ctx.inject(["settings"], (child) => {
     child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
+  });
+
+  ctx.inject(["tools"], (child) => {
+    registerQueritTools(child, options, () => search.ready(), current().fetchMaxOutputChars ?? DEFAULT_FETCH_MAX_OUTPUT_CHARS);
   });
 
   // The model-facing web_fetch tool. Since dsh 0.1.2 the base composition and

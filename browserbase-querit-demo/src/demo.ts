@@ -157,8 +157,9 @@ export async function runDemo(options: DemoOptions, adapters: DemoAdapters): Pro
 }
 
 export function selectFirstSafeCandidate(response: SearchResponse): SelectedCandidate {
+  const trace = response.searchId ? ` [search_id: ${sanitizeText(response.searchId, 128)}]` : "";
   if (response.results.length === 0) {
-    throw new IntegrationError("NO_RESULTS", "Querit returned no search results.");
+    throw new IntegrationError("NO_RESULTS", `Querit returned no search results.${trace}`);
   }
 
   for (const [index, candidate] of response.results.entries()) {
@@ -168,7 +169,7 @@ export function selectFirstSafeCandidate(response: SearchResponse): SelectedCand
 
   throw new IntegrationError(
     "NO_SAFE_RESULT",
-    "Querit returned results, but none contained a safe public HTTP(S) URL.",
+    `Querit returned results, but none contained a safe public HTTP(S) URL.${trace}`,
   );
 }
 
@@ -193,6 +194,8 @@ function buildSummary(
     citation: {
       provider: "Querit",
       searchId: response.searchId ? sanitizeText(response.searchId, 200) : null,
+      ...(response.took ? { took: sanitizeText(response.took, 128) } : {}),
+      ...(response.cost ? { cost: response.cost } : {}),
       rank: selected.rank,
       title: sanitizeText(selected.candidate.title, 300),
       url: selected.url,

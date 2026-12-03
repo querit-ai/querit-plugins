@@ -149,18 +149,18 @@ describe("QueritSearchProvider", () => {
     expect(result.sources[2]?.summary).toBeUndefined();
   });
 
-  it("prefers a Markdown body for the model summary", async () => {
+  it("keeps highlights when the model summary includes a Markdown body", async () => {
     const client = fakeClient({
       search: vi.fn(async () => ({
         query: "q",
-        results: [{ title: "Page", url: "https://example.com/a", snippet: "plain", sentences: ["plain body"], highlights: [], contentMarkdown: "# Body" }],
+        results: [{ title: "Page", url: "https://example.com/a", snippet: "plain", sentences: ["plain body"], highlights: ["Relevant"], contentMarkdown: "# Body" }],
       })),
     });
     const options = makeOptions();
     options.clientFactory = () => client;
 
     const result = await new QueritSearchProvider(() => options).search({ query: "q" });
-    expect(result.sources[0]).toMatchObject({ snippet: "plain", summary: "# Body" });
+    expect(result.sources[0]).toMatchObject({ snippet: "plain", summary: "Relevant\n# Body" });
   });
 
   it("builds the request from the configured defaults", async () => {

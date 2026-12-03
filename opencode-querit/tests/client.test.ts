@@ -249,20 +249,24 @@ describe("QueritClient", () => {
     expect(response.statuses).toEqual([{ id: "a", status: "success" }]);
   });
 
-  it("drops duplicate contents results and keeps statuses whose results never arrived", async () => {
+  it("drops duplicate fetch IDs while keeping distinct fetches of the same final URL and failed statuses", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
       results: [
         { id: "1", url: "https://example.com/a", content: "hello" },
         { id: "1", url: "https://example.com/a", content: "dup" },
+        { id: "3", url: "https://example.com/a", content: "redirected" },
       ],
-      statuses: [{ id: "1", status: "success" }, { id: "2", status: "failed" }],
+      statuses: [{ id: "1", status: "success" }, { id: "2", status: "failed" }, { id: "3", status: "success" }],
     }));
     const client = new QueritClient({ apiKey: TEST_KEY, fetchImpl: fetchMock });
 
     const response = await client.contents({ urls: ["https://example.com/a", "https://example.com/b"], format: "text", crawlTimeout: 10, extrasMeta: false });
 
-    expect(response.results).toEqual([{ id: "1", url: "https://example.com/a", content: "hello", highlights: [] }]);
-    expect(response.statuses).toEqual([{ id: "1", status: "success" }, { id: "2", status: "failed" }]);
+    expect(response.results).toEqual([
+      { id: "1", url: "https://example.com/a", content: "hello", highlights: [] },
+      { id: "3", url: "https://example.com/a", content: "redirected", highlights: [] },
+    ]);
+    expect(response.statuses).toEqual([{ id: "1", status: "success" }, { id: "2", status: "failed" }, { id: "3", status: "success" }]);
     expect(response.cost).toBeUndefined();
   });
 

@@ -60,7 +60,7 @@ export interface QueritContentsRequest {
     urls: string[];
     format: "text" | "markdown" | "html";
     crawlTimeout: number;
-    extrasMeta: boolean;
+    extrasMeta?: boolean;
     /** Content limit per URL. Omit for the full available content. */
     contentMaxChars?: number;
     highlights?: QueritHighlights;

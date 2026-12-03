@@ -1,7 +1,7 @@
 {
   "name": "zapier-querit",
   "version": "1.1.0",
-  "description": "Querit live web search integration for Zapier",
+  "description": "Querit web search and page content for Zapier",
   "main": "index.js",
   "private": true,
   "license": "MIT",
@@ -22,6 +22,7 @@
     "search"
   ],
   "files": [
+    "actions",
     "authentication.js",
     "index.js",
     "lib",

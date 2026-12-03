@@ -145,6 +145,14 @@ Per operation, in priority order:
 
 Before v2.0.0 the launching environment came first. A deployment that exported `QUERIT_API_KEY` *and* stored a different key in the credentials store now uses the stored one, matching the host's own rule.
 
+## Querit tools
+
+Use `querit_search` for per-call filters, highlights with a custom query or length, and the Search request ID, timing, and cost. Omitted search options use the row configuration.
+
+Use `querit_fetch` with `urls` to fetch up to 10 pages in one Contents request. It accepts `format`, `crawlTimeout`, `extrasMeta`, `contentMaxChars`, and a `highlights` object with optional `query` and `maxCharacters`. The response includes page content, any requested metadata, crawl statuses, unmatched URLs, and the request-level charge when Querit reports it.
+
+The native `web_search` and single-URL `web_fetch` tools use the Harness web provider contract. The Querit tools register through the Harness tool registry, which applies its configuration and tool permissions.
+
 ## Mapping
 
 Search results become citeable sources: `url` ← `url`, `title` ← `title`, `snippet` ← `snippet` (one line, for display), `summary` ← highlights, then body text when either was requested (for the model to read; `dsh-tool-web` caps it), `publishedAt` ← `page_age`. No provider-generated answer text is trusted as `content`, so `content` is omitted. Results are deduplicated by URL and normalized to HTTP(S). The seam enforces the request's `maxResults` bound, so the provider sets `truncated: false` and asks Querit for the same count as a cost optimization.

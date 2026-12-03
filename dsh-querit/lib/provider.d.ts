@@ -61,7 +61,7 @@ export interface QueritProviderOptions {
     /** Body-text budget per result, in Unicode code points. Only applies with `includeContent`. */
     contentMaxChars?: number;
     /** Request query-focused fragments of each page. */
-    highlights: boolean;
+    highlights: NonNullable<QueritSearchRequest["highlights"]>;
     /** Ask for Markdown snippet and body. Enterprise plans only. */
     needMarkdown: boolean;
     /** Deprecated by Querit; sent only when a deployment still sets it. */
@@ -108,6 +108,10 @@ export declare class QueritSearchProvider implements WebSearchProvider {
         llmProvider?: string;
     }, signal?: AbortSignal): Promise<WebSearchResult>;
 }
+export declare function executeSearch(options: QueritProviderOptions, request: {
+    query: string;
+    maxResults?: number;
+}, signal?: AbortSignal): Promise<QueritSearchResponse>;
 export declare class QueritFetchProvider implements WebFetchProvider {
     private readonly resolveOptions;
     readonly id = "web-search-querit";
@@ -121,3 +125,4 @@ export declare class QueritFetchProvider implements WebFetchProvider {
         url: string;
     }, signal?: AbortSignal): Promise<WebFetchResult>;
 }
+export declare function executeContents(options: QueritProviderOptions, request: QueritContentsRequest, signal?: AbortSignal): Promise<QueritContentsResponse>;

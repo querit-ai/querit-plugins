@@ -18,6 +18,7 @@ import {
 	QUERIT_COUNTRIES,
 	QUERIT_LANGUAGES,
 	QUERIT_RESOURCE_TAGS,
+	QUERIT_SEARCH_COUNT_LIMIT,
 	QueritInputError,
 	QueritResponseError,
 	redactSecret,
@@ -125,7 +126,7 @@ export class Querit implements INodeType {
 				description: 'Maximum number of search results to return',
 				typeOptions: {
 					minValue: 1,
-					maxValue: 20,
+					maxValue: QUERIT_SEARCH_COUNT_LIMIT,
 					numberStepSize: 1,
 				},
 				displayOptions: {
@@ -245,6 +246,13 @@ export class Querit implements INodeType {
 						placeholder: 'e.g. d7',
 						description:
 							'Relative range such as d7, w2, m3, or y1, or an inclusive YYYY-MM-DDtoYYYY-MM-DD range',
+					},
+					{
+						displayName: 'Use Server Default Count',
+						name: 'useServerDefaultCount',
+						type: 'boolean',
+						default: false,
+						description: 'Whether to omit Count and let Querit choose the maximum result count',
 					},
 					{
 						displayName: 'Vertical',

@@ -11,6 +11,8 @@ export interface SearchResponse {
   query: string;
   results: readonly SearchCandidate[];
   searchId?: string;
+  took?: string;
+  cost?: { currency: string; total: number };
 }
 
 export interface SearchAdapter {
@@ -72,6 +74,8 @@ export interface CitationEvidence {
   publishedAt?: string;
   rank: number;
   searchId: string | null;
+  took?: string;
+  cost?: SearchResponse["cost"];
   siteName?: string;
   snippet: string;
   title: string;
