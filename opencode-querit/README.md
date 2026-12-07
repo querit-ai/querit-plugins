@@ -109,7 +109,7 @@ Powers OpenCode's built-in `websearch` tool. Each query is resolved with the cur
 
 ### Querit search tool
 
-Use `querit_search` for per-call Search options and request metadata. It accepts `query` and the search options from the table above. It returns the search ID, server timing, cost when available, and source details even when OpenCode's native result schema cannot carry those fields. OpenCode checks permissions under the tool name `querit_search`.
+Use `querit_search` for per-call Search options and request metadata. It accepts `query` and the search options from the table above. Invalid domains passed per call produce a parameter error. It returns the search ID, server timing, cost when available, and source details even when OpenCode's native result schema cannot carry those fields. OpenCode checks permissions under the tool name `querit_search`.
 
 ### web_fetch tool
 

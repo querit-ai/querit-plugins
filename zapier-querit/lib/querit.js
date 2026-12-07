@@ -8,7 +8,9 @@ const SEARCH_PATH = '/v1/search';
 const SEARCH_RESPONSE_MAX_BYTES = 2 * 1024 * 1024;
 const CONTENTS_PATH = '/v1/contents';
 const CONTENTS_RESPONSE_MAX_BYTES = 6 * 1024 * 1024;
-const REQUEST_TIMEOUT_MS = 30_000;
+// Zapier allows 30 seconds for the full action. Leave time for platform overhead.
+const ACTION_REQUEST_BUDGET_MS = 28_000;
+const MAX_CONTENTS_CRAWL_TIMEOUT_SECONDS = Math.floor((ACTION_REQUEST_BUDGET_MS - 5_000) / 1_000);
 const ERROR_EXCERPT_CHARS = 500;
 /** Querit documents these as the only statuses worth retrying; never 400, 401, 403, or 404. */
 const RETRYABLE_STATUSES = new Set([429, 500, 503]);
@@ -58,11 +60,15 @@ const addBearerAuthorization = (request, z, bundle) => {
  */
 const postQuerit = async (z, bundle, requestBody, { path, size, normalize }) => {
   const apiKey = getApiKey(bundle);
+  const deadline = Date.now() + ACTION_REQUEST_BUDGET_MS;
+  const signal = AbortSignal.timeout(ACTION_REQUEST_BUDGET_MS);
 
   for (let attempt = 0; ; attempt += 1) {
     let failure;
     try {
-      return await attemptRequest(z, apiKey, requestBody, { path, size, normalize });
+      return await attemptRequest(z, apiKey, requestBody, {
+        path, size, normalize, signal, timeout: Math.max(1, deadline - Date.now()),
+      });
     } catch (error) {
       if (!(error instanceof RequestFailure)) throw error;
       failure = error;
@@ -70,16 +76,23 @@ const postQuerit = async (z, bundle, requestBody, { path, size, normalize }) => 
 
     if (RETRYABLE_STATUSES.has(failure.errorCode ?? failure.status) && attempt < MAX_RETRIES) {
       const waitMs = retryDelayMs(failure.retryAfterMs, attempt);
-      if (waitMs !== undefined) {
-        await sleep(waitMs);
-        continue;
+      if (waitMs === undefined) {
+        // Honor an over-long Retry-After by not retrying sooner.
+        failure = new RequestFailure(
+          `${failure.message} Querit asked to retry after ${Math.ceil(failure.retryAfterMs / 1000)}s, `
+          + `longer than the ${MAX_DELAY_MS} ms this integration waits; not retried.`,
+          failure,
+        );
+      } else {
+        if (!signal.aborted && waitMs < deadline - Date.now()) {
+          await sleep(waitMs);
+          if (!signal.aborted && Date.now() < deadline) continue;
+        }
+        failure = new RequestFailure(
+          failure.message + ' No time remains for a retry within the Zapier action budget.',
+          failure,
+        );
       }
-      // Honor an over-long Retry-After by not retrying sooner.
-      failure = new RequestFailure(
-        `${failure.message} Querit asked to retry after ${Math.ceil(failure.retryAfterMs / 1000)}s, `
-        + `longer than the ${MAX_DELAY_MS} ms this integration waits; not retried.`,
-        failure,
-      );
     }
 
     throw toPlatformError(z, attempt === 0 ? failure : new RequestFailure(
@@ -89,7 +102,7 @@ const postQuerit = async (z, bundle, requestBody, { path, size, normalize }) => 
   }
 };
 
-const attemptRequest = async (z, apiKey, requestBody, { path, size, normalize }) => {
+const attemptRequest = async (z, apiKey, requestBody, { path, size, normalize, signal, timeout }) => {
   let response;
   try {
     response = await z.request({
@@ -106,7 +119,8 @@ const attemptRequest = async (z, apiKey, requestBody, { path, size, normalize })
       // Keep the platform from turning a 429 into a ThrottledError before it can be retried.
       throwForThrottlingEarly: false,
       size,
-      timeout: Math.max(REQUEST_TIMEOUT_MS, (requestBody.crawlTimeout ?? 10) * 1_000 + 5_000),
+      signal,
+      timeout,
     });
   } catch (error) {
     if (
@@ -314,9 +328,10 @@ const normalizeContentsResponse = (payload, searchId, { urls }) => {
   const urlsById = new Map(results.filter((result) => result.fetch_id).map(
     (result) => [result.fetch_id, result.url],
   ));
+  const singleUrl = urls.length === 1 && payload.statuses.length === 1 ? urls[0] : undefined;
   const statuses = payload.statuses.filter(isRecord).map((item) => {
     const id = sanitizedString(item.id) || '';
-    const url = urlsById.get(id) ?? (urls.length === 1 && payload.statuses.length === 1 ? urls[0] : '');
+    const url = singleUrl ?? urlsById.get(id) ?? '';
     return { fetch_id: id, status: sanitizedString(item.status) || '', url };
   });
   const reportedUrls = new Set([...results, ...statuses].map((item) => item.url));
@@ -396,6 +411,7 @@ const isRecord = (value) => (
 );
 
 module.exports = {
+  MAX_CONTENTS_CRAWL_TIMEOUT_SECONDS,
   addBearerAuthorization,
   fetchQueritContents,
   normalizeHttpUrl,

@@ -12,6 +12,8 @@ import { registerQueritExtension } from "../src/index.js";
 
 interface RegisteredTool {
   name: string;
+  description: string;
+  promptGuidelines?: readonly string[];
   parameters: unknown;
   annotations?: unknown;
   execute: (...args: any[]) => Promise<any>;
@@ -75,6 +77,14 @@ describe("Pi extension", () => {
     const harness = await createHarness();
     expect([...harness.tools.keys()]).toEqual(["web_search", "fetch_content"]);
     expect([...harness.commands.keys()]).toEqual(["querit-setup"]);
+  });
+
+  it("tells the model it can override search filters per call", async () => {
+    const { tools } = await createHarness();
+    const search = tools.get("web_search");
+
+    expect(search?.description).toMatch(/per-call filters/i);
+    expect(search?.promptGuidelines?.join(" ")).toMatch(/override.*\/querit-setup/i);
   });
 
   it("merges configured search defaults into the Querit request", async () => {

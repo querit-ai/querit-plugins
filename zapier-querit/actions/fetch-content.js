@@ -1,6 +1,6 @@
 'use strict';
 
-const { fetchQueritContents, normalizeHttpUrl } = require('../lib/querit');
+const { fetchQueritContents, MAX_CONTENTS_CRAWL_TIMEOUT_SECONDS, normalizeHttpUrl } = require('../lib/querit');
 const { parseHighlights, parseInteger, parseOptionalBoolean } = require('../lib/inputs');
 const { messageOf } = require('../lib/sanitize');
 
@@ -16,7 +16,7 @@ const buildRequest = (input) => {
   const urls = [...new Set(normalized)];
   const format = input.format || undefined;
   if (format && !Object.hasOwn(FORMATS, format)) throw new Error('Select Markdown, Text, or HTML.');
-  const crawlTimeout = parseInteger(input.crawl_timeout, 1, 60, 'Crawl Timeout');
+  const crawlTimeout = parseInteger(input.crawl_timeout, 1, MAX_CONTENTS_CRAWL_TIMEOUT_SECONDS, 'Crawl Timeout');
   const extrasMeta = parseOptionalBoolean(input.include_metadata, 'Include Metadata');
   const contentMaxChars = parseInteger(input.content_max_chars, 1, 1_000_000, 'Content Max Characters');
   const includeHighlights = parseOptionalBoolean(input.highlights, 'Include Highlights');
@@ -43,7 +43,7 @@ module.exports = {
     inputFields: [
       { key: 'urls', label: 'URLs', type: 'string', list: true, required: true, helpText: 'Enter 1 to 10 HTTP(S) URLs.' },
       { key: 'format', label: 'Content Format', type: 'string', choices: FORMATS, helpText: 'Querit defaults to Markdown.' },
-      { key: 'crawl_timeout', label: 'Crawl Timeout', type: 'integer', helpText: 'Seconds per page (1–60). Querit defaults to 10.' },
+      { key: 'crawl_timeout', label: 'Crawl Timeout', type: 'integer', helpText: `Seconds per page (1–${MAX_CONTENTS_CRAWL_TIMEOUT_SECONDS}). Querit defaults to 10.` },
       { key: 'include_metadata', label: 'Include Metadata', type: 'boolean', helpText: 'Request titles, sites, and publication times.' },
       { key: 'content_max_chars', label: 'Content Max Characters', type: 'integer', helpText: 'Unicode code points per page (1–1,000,000).' },
       { key: 'highlights', label: 'Include Highlights', type: 'boolean' },

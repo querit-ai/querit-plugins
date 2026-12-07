@@ -90,6 +90,7 @@ export interface QueritConfig {
     fetchMaxChars: number;
     maxOutputChars: number;
 }
+export declare function normalizeHostname(value: string): string | undefined;
 /**
  * Resolve raw plugin options (plus environment fallbacks) into a fully
  * defaulted `QueritConfig`. Throws a descriptive error on any invalid value

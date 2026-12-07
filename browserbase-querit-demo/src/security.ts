@@ -32,7 +32,9 @@ export function sanitizeText(value: string, maxLength = 1_000): string {
   return `${normalized.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
 }
 
-export function redactSecrets(value: string, secrets: readonly string[]): string {
+export const ERROR_MESSAGE_LIMIT = 2_000;
+
+function replaceSecrets(value: string, secrets: readonly string[]): string {
   let redacted = value;
   const uniqueSecrets = [...new Set(secrets.map((secret) => secret.trim()).filter(Boolean))]
     .sort((left, right) => right.length - left.length);
@@ -41,7 +43,11 @@ export function redactSecrets(value: string, secrets: readonly string[]): string
     redacted = redacted.split(secret).join("[REDACTED]");
   }
 
-  return sanitizeText(redacted, 2_000);
+  return redacted;
+}
+
+export function redactSecrets(value: string, secrets: readonly string[]): string {
+  return sanitizeText(replaceSecrets(value, secrets), ERROR_MESSAGE_LIMIT);
 }
 
 export function safeErrorMessage(error: unknown, secrets: readonly string[] = []): string {
@@ -50,11 +56,15 @@ export function safeErrorMessage(error: unknown, secrets: readonly string[] = []
 }
 
 export function stringifyRedactedJson(value: unknown, secrets: readonly string[]): string {
-  return JSON.stringify(redactJsonValue(value, secrets), null, 2);
+  // Escape terminal controls while keeping the original value after JSON parsing.
+  return JSON.stringify(redactJsonValue(value, secrets), null, 2)?.replace(
+    /[\u007f-\u009f]/g,
+    (control) => "\\u" + control.charCodeAt(0).toString(16).padStart(4, "0"),
+  );
 }
 
 function redactJsonValue(value: unknown, secrets: readonly string[]): unknown {
-  if (typeof value === "string") return redactSecrets(value, secrets);
+  if (typeof value === "string") return replaceSecrets(value, secrets);
   if (Array.isArray(value)) return value.map((item) => redactJsonValue(item, secrets));
   if (!isRecord(value)) return value;
 

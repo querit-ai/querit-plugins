@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runCli } from "../src/cli.js";
+import { QueritSearchAdapter } from "../src/querit.js";
 import type { DemoAdapters } from "../src/types.js";
 
 let temporaryDirectory: string;
@@ -131,6 +132,54 @@ describe("runCli", () => {
     expect(adapterFactory).not.toHaveBeenCalled();
     expect(apiClient[method]).toHaveBeenCalledWith(request);
     expect(JSON.parse(stdout.text())).toEqual(response);
+  });
+
+  it("preserves long Markdown in JSON output while redacting the API key", async () => {
+    const stdout = captureOutput();
+    const apiKey = "test-querit-key";
+    const markdown = "# Heading\n\n    indented code\n\n" + "Paragraph text.\n".repeat(150);
+    const urls = ["https://example.com/"];
+    const adapter = new QueritSearchAdapter({
+      apiKey,
+      fetchImpl: vi.fn().mockResolvedValue(new Response(JSON.stringify({
+        error_code: 200,
+        results: [{ url: urls[0], content: markdown + apiKey }],
+        statuses: [{ status: "success" }],
+      }))),
+    });
+    const exit = await runCli({
+      args: ["--contents-json", JSON.stringify({ urls, format: "markdown", contentMaxChars: 4_000 })],
+      env: { QUERIT_API_KEY: apiKey },
+      apiClientFactory: () => adapter,
+      stdout,
+    });
+
+    expect(exit).toBe(0);
+    expect(JSON.parse(stdout.text()).results[0].content).toBe(markdown + "[REDACTED]");
+  });
+
+  it("keeps the request ID at the end of a long Querit error", async () => {
+    const stderr = captureOutput();
+    const apiKey = "test-querit-key";
+    const searchId = "9007199254740993123";
+    const message = JSON.stringify(apiKey + " input rejected ".repeat(180));
+    const body = '{"error_code":400,"search_id":' + searchId + ',"error_msg":' + message + '}';
+    const adapter = new QueritSearchAdapter({
+      apiKey,
+      fetchImpl: vi.fn().mockResolvedValue(new Response(body, { status: 400 })),
+    });
+    const exit = await runCli({
+      args: ["--search-json", '{"query":"test"}'],
+      env: { QUERIT_API_KEY: apiKey },
+      apiClientFactory: () => adapter,
+      stderr,
+    });
+
+    const { error } = JSON.parse(stderr.text());
+    expect(exit).toBe(1);
+    expect(error.message.length).toBeLessThanOrEqual(2_000);
+    expect(error.message.endsWith(" [search_id: " + searchId + "]")).toBe(true);
+    expect(error.message).not.toContain(apiKey);
   });
 
   it("reports missing environment variable names without reading a dotenv file", async () => {

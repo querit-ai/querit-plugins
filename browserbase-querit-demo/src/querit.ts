@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { IntegrationError } from "./errors.js";
-import { normalizeSafeWebUrl, redactSecrets, safeErrorMessage } from "./security.js";
+import { ERROR_MESSAGE_LIMIT, normalizeSafeWebUrl, redactSecrets, safeErrorMessage, sanitizeText } from "./security.js";
 import type { SearchAdapter, SearchCandidate, SearchResponse } from "./types.js";
 
 const DEFAULT_BASE_URL = "https://api.querit.ai";
@@ -232,7 +232,8 @@ function finalFailure(failure: QueritApiError, attempts: number, detail = failur
   if (attempts === 1 && detail === failure.message && failure.searchId === undefined) return failure;
   const attemptsPrefix = attempts > 1 ? `Querit request failed after ${attempts} attempts: ` : "";
   const idSuffix = failure.searchId ? ` [search_id: ${failure.searchId}]` : "";
-  return new QueritApiError(`${attemptsPrefix}${detail}${idSuffix}`, {
+  const message = sanitizeText(attemptsPrefix + detail, ERROR_MESSAGE_LIMIT - idSuffix.length);
+  return new QueritApiError(message + idSuffix, {
     cause: failure,
     status: failure.status,
     errorCode: failure.errorCode,

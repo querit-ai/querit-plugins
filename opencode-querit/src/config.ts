@@ -144,7 +144,7 @@ function normalizeDomains(values: readonly string[] | undefined): string[] {
   return [...domains];
 }
 
-function normalizeHostname(value: string): string | undefined {
+export function normalizeHostname(value: string): string | undefined {
   const trimmed = value.trim().toLowerCase();
   if (!trimmed) return undefined;
   const candidate = trimmed.includes("://") ? trimmed : `https://${trimmed}`;

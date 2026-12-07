@@ -52,7 +52,7 @@ export function registerQueritTools(
       }];
     },
   };
-  const timeoutMs = options().timeoutMs;
+  // The client applies the current row timeout on every call.
   ctx.tools.register(defineTool({
     name: "querit_search",
     description: "Search Querit with filters, body text, Markdown and highlights. Returns the request ID, server timing, cost when available, and source metadata.",
@@ -73,7 +73,6 @@ export function registerQueritTools(
       needMarkdown: { type: "boolean", description: "Include snippet and body in Markdown. Enterprise plans only." },
     },
     output,
-    timeoutMs,
     isConcurrencySafe: () => true,
     async execute({ query, ...overrides }, { signal }) {
       if (!query.trim()) throw new Error("A non-empty search query is required.");
@@ -110,7 +109,6 @@ export function registerQueritTools(
       highlights: highlightOption,
     },
     output,
-    timeoutMs,
     isConcurrencySafe: () => true,
     async execute(args, { signal }) {
       if (args.urls.length < 1 || args.urls.length > 10) throw new Error("Provide 1 to 10 URLs.");
@@ -129,10 +127,10 @@ export function registerQueritTools(
       const { results, statuses, ...requestInfo } = response;
       // The API may omit a failed status's address. Only use an ID match or an unambiguous single request.
       const urlsById = new Map(results.filter((item) => item.id).map((item) => [item.id, item.url]));
+      const singleUrl = urls.length === 1 && statuses.length === 1 ? urls[0] : undefined;
       const outcomes = statuses.map((item) => ({
         ...item,
-        url: (item.id === undefined ? undefined : urlsById.get(item.id))
-          ?? (urls.length === 1 && statuses.length === 1 ? urls[0] : undefined),
+        url: singleUrl ?? (item.id === undefined ? undefined : urlsById.get(item.id)),
       }));
       const returned = new Set([...results, ...outcomes].map((item) => item.url));
       return prepareValue({

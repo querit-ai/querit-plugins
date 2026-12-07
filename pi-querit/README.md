@@ -101,7 +101,7 @@ When a key is already configured, `/querit-setup` opens a menu:
 
 ### Search default options
 
-These are persistent defaults applied to every `web_search` call. They are stored under the `search` key in `querit-search.json` and are **not** per-call parameters.
+These defaults are stored under the `search` key in `querit-search.json`. A `web_search` call can override them by passing the corresponding tool parameters.
 
 | Option | Values | Default | Description |
 |---|---|---|---|

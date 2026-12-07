@@ -45,7 +45,7 @@ function normalizeDomains(values) {
     }
     return [...domains];
 }
-function normalizeHostname(value) {
+export function normalizeHostname(value) {
     const trimmed = value.trim().toLowerCase();
     if (!trimmed)
         return undefined;

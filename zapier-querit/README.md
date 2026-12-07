@@ -77,7 +77,7 @@ A response larger than 2 MB fails the search with a `QueritResponseError` naming
 
 ## Fetch Web Content
 
-Provide 1–10 HTTP(S) URLs. Optional inputs set the output format, per-page crawl timeout, metadata, body length, and highlight query or length. Omitted inputs use Querit's defaults.
+Provide 1–10 HTTP(S) URLs. Optional inputs set the output format, per-page crawl timeout, metadata, body length, and highlight query or length. Omitted inputs use Querit's defaults. Crawl Timeout accepts 1–23 seconds per page, with a Querit default of 10 seconds. Lower it or use fewer URLs when pages are slow.
 
 The action returns page bodies, highlights and source metadata as `results` line items, with separate `statuses` line items and a shared request ID, server time, and any reported cost. Statuses and results can be matched by fetch ID. When an address is unavailable for a failure, the status remains available and any unmatched request URLs are reported separately.
 
@@ -85,7 +85,7 @@ The action returns page bodies, highlights and source metadata as `results` line
 
 Querit asks clients to check `error_code` in the response body even on an HTTP 200. The `error_code` is therefore taken as the verdict of every response: a non-200 `error_code` fails the search whatever the HTTP status was, and it is the code the retry decision and the reported error status use.
 
-Only 429, 500, and 503 are retried: at most two retries (three requests in total). Each retry waits for a jittered exponential backoff, at most 500 ms before the first retry and at most 1,000 ms before the second. When the response carries `Retry-After` (delay-seconds or an HTTP-date), that delay is used instead of the backoff as long as it is at most 5 seconds; a longer one is not waited out, and the search fails at once with a message that says so.
+Requests and retries share a 28-second budget within the Zapier action limit. Only 429, 500, and 503 are retried: at most two retries (three requests in total). Each retry waits for a jittered exponential backoff, at most 500 ms before the first retry and at most 1,000 ms before the second. When the response carries `Retry-After` (delay-seconds or an HTTP-date), that delay is used instead of the backoff when it fits in the remaining budget and is at most 5 seconds; a longer one is not waited out, and the search fails at once with a message that says so.
 
 Nothing else is retried: not 400, 401, 403, or 404, not network failures or timeouts, and not a malformed success payload.
 

@@ -154,6 +154,51 @@ it("registers Querit tools and forwards Search and batch Contents options throug
   }
 });
 
+it("matches a single URL's successful crawl to the original URL after a redirect", async () => {
+  const original = "https://example.com/start";
+  const destination = "https://example.com/final";
+  const transport = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+    error_code: 200,
+    results: [{ id: "page", url: destination, content: "Body" }],
+    statuses: [{ id: "page", status: "success" }],
+  })));
+  try {
+    const tools: ToolDefinition[] = [];
+    const ctx = fakeContext({
+      web: { registerSearchProvider: vi.fn(), registerFetchProvider: vi.fn() },
+      tools: { register: (tool: ToolDefinition) => tools.push(tool) },
+    });
+    apply(ctx, configHandles({ apiKey: "test-literal-key" }));
+
+    const fetchTool = tools.find(({ name }) => name === "querit_fetch")!;
+    const result = await fetchTool.execute({ urls: [original] }, { signal: new AbortController().signal } as ToolRunContext);
+
+    expect(result).toMatchObject({
+      results: [{ id: "page", url: destination, content: "Body" }],
+      statuses: [{ id: "page", status: "success", url: original }],
+      unmatchedUrls: [],
+    });
+  } finally {
+    transport.mockRestore();
+  }
+});
+
+it("does not pin the live Querit timeout in the host tool definitions", () => {
+  const tools: ToolDefinition[] = [];
+  const ctx = fakeContext({
+    web: { registerSearchProvider: vi.fn(), registerFetchProvider: vi.fn() },
+    tools: { register: (tool: ToolDefinition) => tools.push(tool) },
+  });
+  const config = liveHandles({ timeoutMs: 1_000 });
+  apply(ctx, config.handles);
+  config.set("timeoutMs", 70_000);
+
+  expect(tools.map(({ name, timeoutMs }) => [name, timeoutMs])).toEqual([
+    ["querit_search", undefined],
+    ["querit_fetch", undefined],
+  ]);
+});
+
 describe("Config schema", () => {
   it("resolves an empty entry with defaults applied, and nothing Querit should default itself", () => {
     const section = resolved();

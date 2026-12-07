@@ -134,6 +134,18 @@ describe("QueritPlugin setup", () => {
 });
 
 describe("querit_search", () => {
+  it.each(["includeDomains", "excludeDomains"] as const)("rejects invalid %s before sending a search", async (option) => {
+    const mock = client();
+    vi.mocked(mock.search).mockResolvedValue(searchResponse());
+    const tool = createQueritSearchTool(pluginOptions(mock, {
+      includeDomains: ["example.com"],
+      excludeDomains: ["example.org"],
+    }));
+
+    await expect(tool.execute({ query: "test", [option]: ["typo"] }, toolContext())).rejects.toThrow(option);
+    expect(mock.search).not.toHaveBeenCalled();
+  });
+
   it("passes per-call highlight options and returns request metadata for empty results", async () => {
     const mock = client();
     vi.mocked(mock.search).mockResolvedValue(searchResponse({
