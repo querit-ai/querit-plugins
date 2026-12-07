@@ -1,0 +1,36 @@
+name: openclaw-querit CI
+
+on:
+  pull_request:
+    paths:
+      - 'openclaw-querit/**'
+      - 'shared/querit-input.mts'
+      - 'opencode-querit/src/client.ts'
+      - 'opencode-querit/src/sanitize.ts'
+      - '.github/workflows/openclaw-querit-ci.yml'
+      - '.github/workflows/openclaw-querit-publish.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openclaw-querit-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: openclaw-querit
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          cache: npm
+          cache-dependency-path: openclaw-querit/package-lock.json
+
+      - run: npm ci --ignore-scripts
+      - run: npm pack --dry-run --foreground-scripts

@@ -10,7 +10,8 @@
  * overrides plugin config everywhere.
  * @module opencode-querit/config
  */
-import { COUNTRY_VALUES, DEFAULT_REQUEST_TIMEOUT_MS, FETCH_FORMAT_VALUES, LANGUAGE_VALUES, QUERIT_API_BASE_URL, QUERIT_CONTENT_MAX_CHARS_LIMIT, QUERIT_COUNT_LIMIT, QUERIT_CRAWL_TIMEOUT_MAX_SECONDS, QUERIT_CRAWL_TIMEOUT_MIN_SECONDS, RANK_VALUES, RESOURCE_TAG_VALUES, VERTICAL_VALUES, } from "./client.js";
+import { z } from "zod";
+import { COUNTRY_VALUES, DEFAULT_REQUEST_TIMEOUT_MS, FETCH_FORMAT_VALUES, LANGUAGE_VALUES, QUERIT_API_BASE_URL, QUERIT_CONTENT_MAX_CHARS_LIMIT, QUERIT_COUNT_LIMIT, QUERIT_CRAWL_TIMEOUT_MAX_SECONDS, QUERIT_CRAWL_TIMEOUT_MIN_SECONDS, QUERIT_HIGHLIGHT_MAX_CHARACTERS, QUERIT_HIGHLIGHT_MIN_CHARACTERS, RANK_VALUES, RESOURCE_TAG_VALUES, VERTICAL_VALUES, } from "./client.js";
 /** `dN`/`wN`/`mN`/`yN` (N ≥ 1) or a `YYYY-MM-DDtoYYYY-MM-DD` range: the letter comes first and a range has no spaces. */
 const TIME_RANGE_PATTERN = /^(?:[dwmy][1-9][0-9]*|\d{4}-\d{2}-\d{2}to\d{4}-\d{2}-\d{2})$/u;
 export const DEFAULT_API_KEY_ENV = "QUERIT_API_KEY";
@@ -19,6 +20,13 @@ const DEFAULT_FETCH_FORMAT = "markdown";
 const DEFAULT_FETCH_CRAWL_TIMEOUT = 10;
 const DEFAULT_FETCH_MAX_CHARS = 8_000;
 const DEFAULT_MAX_OUTPUT_CHARS = 200_000;
+export const searchHighlights = z.union([
+    z.boolean(),
+    z.object({
+        query: z.string().trim().min(1).optional(),
+        maxCharacters: z.number().int().min(QUERIT_HIGHLIGHT_MIN_CHARACTERS).max(QUERIT_HIGHLIGHT_MAX_CHARACTERS).optional(),
+    }).strict(),
+]);
 function isTimeRange(value) {
     return typeof value === "string" && TIME_RANGE_PATTERN.test(value.trim());
 }
@@ -37,7 +45,7 @@ function normalizeDomains(values) {
     }
     return [...domains];
 }
-function normalizeHostname(value) {
+export function normalizeHostname(value) {
     const trimmed = value.trim().toLowerCase();
     if (!trimmed)
         return undefined;
@@ -131,7 +139,7 @@ export function resolveConfig(options = {}, env = process.env) {
         ...(vertical === undefined ? {} : { vertical }),
         resourceTags,
         ...(rank === undefined ? {} : { rank }),
-        highlights: options.highlights ?? false,
+        highlights: searchHighlights.parse(options.highlights ?? false),
         includeContent: options.includeContent ?? false,
         ...(contentMaxChars === undefined ? {} : { contentMaxChars }),
         needMarkdown: options.needMarkdown ?? false,

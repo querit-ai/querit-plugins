@@ -67,9 +67,11 @@ interface QueritCost {
 	total: number;
 }
 
+export const QUERIT_SEARCH_COUNT_LIMIT = 100;
+
 export interface QueritSearchRequest {
 	query: string;
-	count: number;
+	count?: number;
 	/** @deprecated Use highlights for new workflows. */
 	chunksPerDoc?: number;
 	highlights: boolean | QueritHighlights;
@@ -186,7 +188,14 @@ export function buildSearchRequest(
 		throw new QueritInputError("The 'Query' parameter cannot exceed 1,000 characters.");
 	}
 
-	const count = requiredInteger(countValue, 1, 20, 'Count');
+	const useServerDefaultCount = optionalBoolean(
+		options.useServerDefaultCount,
+		false,
+		'Use Server Default Count',
+	);
+	const count = useServerDefaultCount
+		? undefined
+		: requiredInteger(countValue, 1, QUERIT_SEARCH_COUNT_LIMIT, 'Count');
 	const chunksPerDoc = optionalInteger(options.chunksPerDoc, 1, 3, 'Chunks Per Result');
 	const needContent = optionalBoolean(options.includeContent, false, 'Include Content');
 	const contentMaxChars = optionalInteger(
@@ -246,7 +255,7 @@ export function buildSearchRequest(
 
 	return {
 		query,
-		count,
+		...(count === undefined ? {} : { count }),
 		highlights,
 		...(chunksPerDoc === undefined ? {} : { chunksPerDoc }),
 		...(needContent ? { needContent: true } : {}),
@@ -446,7 +455,7 @@ export async function queritApiRequest(
 export function parseSearchResponse(
 	{ payload, statusCode, searchId }: QueritHttpResponse,
 	requestedQuery: string,
-	maxResults = 20,
+	maxResults = Infinity,
 ): QueritSearchResponse {
 	const resultsContainer = payload.results;
 	if (!isRecord(resultsContainer) || !Array.isArray(resultsContainer.result)) {
@@ -506,16 +515,17 @@ export function parseContentsResponse(
 		status: sanitizedString(status.status),
 	}));
 	const claimedStatuses = new Set<number>();
-	const seenUrls = new Set<string>();
+	const seenResults = new Set<string>();
 	const items: QueritContentItem[] = [];
 
 	for (const rawResult of payload.results) {
 		if (!isRecord(rawResult)) continue;
 		const url = normalizeHttpUrl(rawResult.url);
-		if (url === undefined || seenUrls.has(url)) continue;
-		seenUrls.add(url);
-
+		if (url === undefined) continue;
 		const id = sanitizedString(rawResult.id);
+		const key = id === undefined ? `url:${url}` : `id:${id}`;
+		if (seenResults.has(key)) continue;
+		seenResults.add(key);
 		const statusIndex = statuses.findIndex(
 			(status, index) => !claimedStatuses.has(index) && id !== undefined && status.id === id,
 		);

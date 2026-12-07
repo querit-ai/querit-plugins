@@ -73,6 +73,10 @@ Claude Code scopes plugin MCP names internally, but Claude can select these tool
 | `need_markdown` | no | Request Markdown versions of the snippet and body text (default `false`). Enterprise plans only; Querit ignores it on other plans |
 | `rank` | no | `relevance` or `freshness`: a boost on top of Querit's ranking, not a sort |
 | `vertical` | no | `code` or `finance`. Omit for universal search; a mismatched vertical loses results |
+| `include_domains`, `exclude_domains` | no | Domains that results must come from or must avoid |
+| `time_range` | no | Relative period such as `d7` or inclusive `YYYY-MM-DDtoYYYY-MM-DD` |
+| `countries`, `languages` | no | Arrays of supported countries or languages |
+| `resource_tags` | no | Limit `code` results to `qa` or `github` |
 
 Optional request fields are sent only when asked for, so Querit's own defaults apply. The plugin never sends `count` unless one is given and no longer sends the deprecated `chunksPerDoc`; `highlights` is its replacement.
 
@@ -89,10 +93,11 @@ Results include titles, normalized HTTP(S) URLs, snippets, site names, the page 
 | `crawl_timeout` | no | Per-page crawl timeout in seconds, 1–60; default `10` |
 | `include_metadata` | no | Include title/publication metadata; default `true` |
 | `max_chars` | no | Limit each page's content to at most this many characters, 1–1,000,000, applied by Querit per URL. Omit for the full page |
+| `highlights` | no | Enable highlights with Querit's default selection |
 | `highlight_query` | no | Return the passages of each page that are relevant to this query, 1–1,000 characters |
 | `highlight_max_chars` | no | Upper bound on highlighted characters per URL, 100–8,000 |
 
-Highlights are requested only when `highlight_query` or `highlight_max_chars` is present. Without `max_chars` the plugin requests the full page and truncates its own output at 8,000 characters per page, with a marker; with `max_chars`, Querit enforces the limit and the plugin applies no per-page cap of its own.
+Enable highlights with `highlights: true`, `highlight_query`, or `highlight_max_chars`. When `max_chars` is omitted, the plugin requests the full page and displays up to 8,000 characters per page. With an explicit limit, Querit applies it per page and the plugin caps the combined tool output.
 
 A call accepts at most 10 unique URLs. URLs with embedded credentials or non-HTTP(S) schemes are rejected before any API request.
 

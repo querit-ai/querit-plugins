@@ -10,6 +10,7 @@
  * overrides plugin config everywhere.
  * @module opencode-querit/config
  */
+import { z } from "zod";
 import {
   COUNTRY_VALUES,
   DEFAULT_REQUEST_TIMEOUT_MS,
@@ -20,6 +21,8 @@ import {
   QUERIT_COUNT_LIMIT,
   QUERIT_CRAWL_TIMEOUT_MAX_SECONDS,
   QUERIT_CRAWL_TIMEOUT_MIN_SECONDS,
+  QUERIT_HIGHLIGHT_MAX_CHARACTERS,
+  QUERIT_HIGHLIGHT_MIN_CHARACTERS,
   RANK_VALUES,
   RESOURCE_TAG_VALUES,
   VERTICAL_VALUES,
@@ -40,6 +43,14 @@ const DEFAULT_FETCH_FORMAT: QueritFetchFormat = "markdown";
 const DEFAULT_FETCH_CRAWL_TIMEOUT = 10;
 const DEFAULT_FETCH_MAX_CHARS = 8_000;
 const DEFAULT_MAX_OUTPUT_CHARS = 200_000;
+
+export const searchHighlights = z.union([
+  z.boolean(),
+  z.object({
+    query: z.string().trim().min(1).optional(),
+    maxCharacters: z.number().int().min(QUERIT_HIGHLIGHT_MIN_CHARACTERS).max(QUERIT_HIGHLIGHT_MAX_CHARACTERS).optional(),
+  }).strict(),
+]);
 
 /** Raw options accepted from the plugin's `options` object. */
 export interface OpenCodeQueritOptions {
@@ -70,7 +81,7 @@ export interface OpenCodeQueritOptions {
   /** Ranking preference, a boost on top of Querit's default ranking. Dropped for the `code` vertical. */
   rank?: QueritRankPreference;
   /** Request query-focused fragments (`highlights`) of each result. */
-  highlights?: boolean;
+  highlights?: z.input<typeof searchHighlights>;
   /** Request sentence-level content excerpts (`needContent`); excerpts are appended to each result's content. */
   includeContent?: boolean;
   /** Server-side limit on the body text of each result, in Unicode code points (1–1000000). Only read with `includeContent`. */
@@ -104,7 +115,7 @@ export interface QueritConfig {
   vertical?: QueritVertical;
   resourceTags: QueritResourceTag[];
   rank?: QueritRankPreference;
-  highlights: boolean;
+  highlights: z.output<typeof searchHighlights>;
   includeContent: boolean;
   contentMaxChars?: number;
   needMarkdown: boolean;
@@ -133,7 +144,7 @@ function normalizeDomains(values: readonly string[] | undefined): string[] {
   return [...domains];
 }
 
-function normalizeHostname(value: string): string | undefined {
+export function normalizeHostname(value: string): string | undefined {
   const trimmed = value.trim().toLowerCase();
   if (!trimmed) return undefined;
   const candidate = trimmed.includes("://") ? trimmed : `https://${trimmed}`;
@@ -244,7 +255,7 @@ export function resolveConfig(
     ...(vertical === undefined ? {} : { vertical }),
     resourceTags,
     ...(rank === undefined ? {} : { rank }),
-    highlights: options.highlights ?? false,
+    highlights: searchHighlights.parse(options.highlights ?? false),
     includeContent: options.includeContent ?? false,
     ...(contentMaxChars === undefined ? {} : { contentMaxChars }),
     needMarkdown: options.needMarkdown ?? false,

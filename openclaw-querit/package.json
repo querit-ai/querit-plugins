@@ -1,0 +1,64 @@
+{
+  "name": "openclaw-querit",
+  "version": "1.0.0",
+  "description": "Querit web search provider with Search and Contents tools for OpenClaw",
+  "type": "module",
+  "files": [
+    "dist",
+    "openclaw.plugin.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.16.0 <25 || >=26.1.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/querit-ai/querit-plugins.git",
+    "directory": "openclaw-querit"
+  },
+  "homepage": "https://github.com/querit-ai/querit-plugins/tree/main/openclaw-querit",
+  "keywords": [
+    "openclaw",
+    "openclaw-plugin",
+    "querit",
+    "web-search",
+    "web-fetch"
+  ],
+  "openclaw": {
+    "extensions": [
+      "./dist/openclaw-querit/src/index.js"
+    ],
+    "compat": {
+      "pluginApi": ">=2026.12.3",
+      "minGatewayVersion": "2026.12.3"
+    },
+    "build": {
+      "openclawVersion": "2026.12.4",
+      "pluginSdkVersion": "2026.12.4"
+    }
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "tsc",
+    "pretest": "npm run build",
+    "test": "node --test tests/*.test.mjs",
+    "prepack": "npm run check && npm test"
+  },
+  "peerDependencies": {
+    "openclaw": "2026.12.3 || 2026.12.4"
+  },
+  "dependencies": {
+    "typebox": "1.4.3",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "openclaw": "2026.12.4",
+    "typescript": "^5.9.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

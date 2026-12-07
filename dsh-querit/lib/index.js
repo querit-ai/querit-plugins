@@ -4,6 +4,7 @@ import { launchEnvironmentOf } from "@deepseek-ai/dsh-launch-environment";
 import { DEFAULT_FETCH_MAX_OUTPUT_CHARS, DEFAULT_WEB_TOOL_TIMEOUT_MS, applyWebFetchTool, } from "@deepseek-ai/dsh-tool-web";
 import { DEFAULT_REQUEST_TIMEOUT_MS, QUERIT_API_BASE_URL, QUERIT_CONTENT_MAX_CHARS_LIMIT, QUERIT_COUNT_LIMIT, RANK_VALUES, RESOURCE_TAG_VALUES, VERTICAL_VALUES, } from "./client.js";
 import { COUNTRY_VALUES, LANGUAGE_VALUES, QueritFetchProvider, QueritSearchProvider, isTimeRange, normalizeDomains, } from "./provider.js";
+import { registerQueritTools } from "./tools.js";
 // The providers leave through the package entry for scripts that drive them directly.
 export { QueritFetchProvider, QueritSearchProvider } from "./provider.js";
 /** Cordis plugin name used by loader diagnostics. */
@@ -136,6 +137,9 @@ export function apply(ctx, config) {
     // the host generating one from the schema.
     ctx.inject(["settings"], (child) => {
         child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
+    });
+    ctx.inject(["tools"], (child) => {
+        registerQueritTools(child, options, () => search.ready(), current().fetchMaxOutputChars ?? DEFAULT_FETCH_MAX_OUTPUT_CHARS);
     });
     // The model-facing web_fetch tool. Since dsh 0.1.2 the base composition and
     // agent presets register `web_fetch` through their own `tool-web` rows (both

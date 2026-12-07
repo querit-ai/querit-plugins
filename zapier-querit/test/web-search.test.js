@@ -15,8 +15,8 @@ const CUSTOM_TIME_RANGE_MESSAGE = 'Custom Time Range must be a period such as d3
 
 // The real setTimeout, captured before any test replaces it.
 const realSetTimeout = global.setTimeout;
-// Matches the request timeout the integration hands to node-fetch; longer timers are left alone.
-const REQUEST_TIMEOUT_MS = 30_000;
+// Leave SDK request timers alone. Retry backoff timers are at most five seconds.
+const HTTP_TIMEOUT_FLOOR_MS = 10_000;
 
 const inputField = (key) => OPERATION.inputFields.find((field) => field.key === key);
 
@@ -56,7 +56,7 @@ const alwaysReply = (status, body, headers = JSON_HEADERS) => {
 const recordBackoffWaits = () => {
   const waits = [];
   jest.spyOn(global, 'setTimeout').mockImplementation((callback, delay, ...args) => {
-    if (delay >= REQUEST_TIMEOUT_MS) return realSetTimeout(callback, delay, ...args);
+    if (delay >= HTTP_TIMEOUT_FLOOR_MS) return realSetTimeout(callback, delay, ...args);
     waits.push(delay);
     return realSetTimeout(callback, 0, ...args);
   });
@@ -151,7 +151,7 @@ describe('custom authentication', () => {
 });
 
 describe('Find Web Search Results', () => {
-  it('is the only public operation and uses publishing-compliant copy', () => {
+  it('keeps the existing search and registers the request-oriented actions', () => {
     expect(Object.keys(App.searches)).toEqual(['web_search']);
     expect(OPERATION.cleanInputData).toBe(false);
     expect(App.searches.web_search.display).toEqual({
@@ -159,7 +159,7 @@ describe('Find Web Search Results', () => {
       description: 'Finds live web search results.',
     });
     expect(App.triggers).toEqual({});
-    expect(App.creates).toEqual({});
+    expect(Object.keys(App.creates)).toEqual(['fetch_content', 'search_web']);
   });
 
   it('defines the documented input fields without forcing a result count', () => {
@@ -177,7 +177,9 @@ describe('Find Web Search Results', () => {
       'rank_preference',
       'include_content',
       'content_max_chars',
+      'need_markdown',
       'highlights',
+      'highlights_query',
       'highlights_max_characters',
       'chunks_per_doc',
     ]);
@@ -211,6 +213,120 @@ describe('Find Web Search Results', () => {
     expect(inputField('highlights_max_characters')).toMatchObject({ type: 'integer', required: false });
     expect(inputField('content_max_chars')).toMatchObject({ type: 'integer', required: false });
     expect(inputField('chunks_per_doc').helpText).toMatch(/Deprecated by Querit/u);
+  });
+
+  it('returns request data even for an empty Markdown search', async () => {
+    const request = nock('https://api.querit.ai').post('/v1/search', {
+      query: 'docs', needMarkdown: true, highlights: { query: 'examples', maxCharacters: 300 },
+    }).reply(200, '{"error_code":200,"search_id":9007199254740993123,"cost":{"currency":"USD","total":0},"took":"4ms","results":{"result":[]}}', JSON_HEADERS);
+    await expect(appTester(App.creates.search_web.operation.perform, bundle({
+      query: 'docs', need_markdown: true, highlights: true,
+      highlights_query: 'examples', highlights_max_characters: 300,
+    }))).resolves.toEqual({
+      query: 'docs', search_id: '9007199254740993123', took: '4ms', cost: 'USD 0.000000', results: [],
+    });
+    expect(request.isDone()).toBe(true);
+  });
+
+  it('fetches batched Contents and uses status IDs without guessing a failed URL', async () => {
+    const urls = ['https://example.com/a', 'https://example.com/b'];
+    const request = nock('https://api.querit.ai').post('/v1/contents', {
+      urls, format: 'text', crawlTimeout: 15, extrasMeta: true, contentMaxChars: 400,
+      highlights: { query: 'cost', maxCharacters: 300 },
+    }).reply(200, {
+      error_code: 200,
+      search_id: '192',
+      searchTime: 4,
+      results: [{ id: 'a', url: urls[0], content: 'body', highlights: ['passage'], extrasMeta: { title: 'A' } }],
+      statuses: [{ id: 'b', status: 'failed' }, { id: 'a', status: 'success' }],
+    });
+    const response = await appTester(App.creates.fetch_content.operation.perform, bundle({
+      urls, format: 'text', crawl_timeout: 15, include_metadata: true, content_max_chars: 400,
+      highlights_query: 'cost', highlights_max_characters: 300,
+    }));
+    expect(response).toMatchObject({
+      search_id: '192', search_time: 4,
+      results: [{ fetch_id: 'a', url: urls[0], content: 'body', highlights: 'passage', title: 'A' }],
+      statuses: [{ fetch_id: 'b', status: 'failed', url: '' }, { fetch_id: 'a', status: 'success', url: urls[0] }],
+      unmatched_urls: [urls[1]],
+    });
+    expect(response).not.toHaveProperty('cost');
+    expect(request.isDone()).toBe(true);
+  });
+
+  it('rejects Contents crawl timeouts that cannot fit a Zapier action', async () => {
+    const error = parseAppError(await captureError(appTester(App.creates.fetch_content.operation.perform, bundle({
+      urls: ['https://example.com/'],
+      crawl_timeout: 60,
+    }))));
+
+    expect(error.code).toBe('InvalidInputData');
+    expect(error.message).toMatch(/Crawl Timeout.*23/);
+  });
+
+  it('preserves the original request URL when a single Contents page redirects', async () => {
+    const original = 'https://example.com/start';
+    const destination = 'https://example.com/final';
+    nock('https://api.querit.ai').post('/v1/contents', { urls: [original] }).reply(200, {
+      error_code: 200,
+      results: [{ id: 'page', url: destination, content: 'Body' }],
+      statuses: [{ id: 'page', status: 'success' }],
+    });
+
+    await expect(appTester(App.creates.fetch_content.operation.perform, bundle({ urls: [original] }))).resolves.toMatchObject({
+      results: [{ fetch_id: 'page', url: destination }],
+      statuses: [{ fetch_id: 'page', url: original, status: 'success' }],
+      unmatched_urls: [],
+    });
+  });
+
+  it('does not retry when Retry-After exceeds the time left in the action', async () => {
+    const start = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
+    const waits = recordBackoffWaits();
+    const request = jest.fn()
+      .mockImplementationOnce(async () => {
+        clock.mockReturnValue(start + 26_000);
+        return new Response('{"error_code":503,"search_id":191}', {
+          status: 503,
+          headers: { 'Retry-After': '3' },
+        });
+      })
+      .mockResolvedValueOnce(new Response('{"error_code":200,"results":[],"statuses":[]}'));
+    const z = { request, errors: zapier.errors };
+
+    const error = parseAppError(await captureError(
+      App.creates.fetch_content.operation.perform(z, bundle({ urls: ['https://example.com/'] })),
+    ));
+
+    expect(error.message).toMatch(/\[search_id: 191\]$/);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][0].timeout).toBeLessThan(30_000);
+    expect(waits).toEqual([]);
+  });
+
+  it('uses the remaining action budget and the same cancellation signal on retry', async () => {
+    const start = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
+    const waits = recordBackoffWaits();
+    const request = jest.fn()
+      .mockImplementationOnce(async () => {
+        clock.mockReturnValue(start + 20_000);
+        return new Response('{"error_code":503}', { status: 503, headers: { 'Retry-After': '0' } });
+      })
+      .mockResolvedValueOnce(new Response('{"error_code":200,"results":[],"statuses":[]}'));
+    const z = { request, errors: zapier.errors };
+    const urls = ['https://example.com/'];
+
+    await App.creates.fetch_content.operation.perform(z, bundle({ urls, crawl_timeout: 23 }));
+
+    const [first, second] = request.mock.calls.map(([options]) => options);
+    expect(first.body).toEqual({ urls, crawlTimeout: 23 });
+    expect(first.timeout).toBe(28_000);
+    expect(second.timeout).toBe(8_000);
+    expect(first.signal).toBeInstanceOf(AbortSignal);
+    expect(second.signal).toBe(first.signal);
+    expect(waits).toEqual([0]);
   });
 
   it('sends only the query when no optional field is set', async () => {
@@ -762,7 +878,7 @@ describe('Find Web Search Results', () => {
     // timer go unwatched instead of holding jest open for 30 s.
     jest.spyOn(global, 'setTimeout').mockImplementation((callback, delay, ...args) => {
       const handle = realSetTimeout(callback, delay, ...args);
-      if (delay >= REQUEST_TIMEOUT_MS) handle.unref();
+      if (delay >= HTTP_TIMEOUT_FLOOR_MS) handle.unref();
       return handle;
     });
 

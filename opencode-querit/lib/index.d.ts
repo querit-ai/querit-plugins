@@ -39,6 +39,61 @@ interface QueritToolContext {
     /** Aborts when the host interrupts or stops the call; reading it opts the tool into a cooperative stop. */
     readonly signal: AbortSignal;
 }
+declare const searchInput: z.ZodObject<{
+    query: z.ZodString;
+    count: z.ZodOptional<z.ZodNumber>;
+    timeRange: z.ZodOptional<z.ZodString>;
+    countries: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+        argentina: "argentina";
+        australia: "australia";
+        brazil: "brazil";
+        canada: "canada";
+        colombia: "colombia";
+        france: "france";
+        germany: "germany";
+        india: "india";
+        indonesia: "indonesia";
+        japan: "japan";
+        mexico: "mexico";
+        nigeria: "nigeria";
+        philippines: "philippines";
+        "south korea": "south korea";
+        spain: "spain";
+        "united kingdom": "united kingdom";
+        "united states": "united states";
+    }>>>;
+    languages: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+        english: "english";
+        japanese: "japanese";
+        korean: "korean";
+        german: "german";
+        french: "french";
+        spanish: "spanish";
+        portuguese: "portuguese";
+        russian: "russian";
+    }>>>;
+    includeDomains: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    excludeDomains: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    vertical: z.ZodOptional<z.ZodEnum<{
+        code: "code";
+        finance: "finance";
+    }>>;
+    resourceTags: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+        qa: "qa";
+        github: "github";
+    }>>>;
+    rank: z.ZodOptional<z.ZodEnum<{
+        relevance: "relevance";
+        freshness: "freshness";
+    }>>;
+    highlights: z.ZodOptional<z.ZodUnion<readonly [z.ZodBoolean, z.ZodObject<{
+        query: z.ZodOptional<z.ZodString>;
+        maxCharacters: z.ZodOptional<z.ZodNumber>;
+    }, z.core.$strict>]>>;
+    includeContent: z.ZodOptional<z.ZodBoolean>;
+    contentMaxChars: z.ZodOptional<z.ZodNumber>;
+    needMarkdown: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
 declare const fetchInput: z.ZodObject<{
     url: z.ZodOptional<z.ZodString>;
     urls: z.ZodOptional<z.ZodArray<z.ZodString>>;
@@ -50,6 +105,7 @@ declare const fetchInput: z.ZodObject<{
     crawl_timeout: z.ZodOptional<z.ZodNumber>;
     include_metadata: z.ZodOptional<z.ZodBoolean>;
     max_chars: z.ZodOptional<z.ZodNumber>;
+    highlights: z.ZodOptional<z.ZodBoolean>;
     highlight_query: z.ZodOptional<z.ZodString>;
     highlight_max_chars: z.ZodOptional<z.ZodNumber>;
 }, z.core.$strip>;
@@ -69,6 +125,66 @@ interface QueritFetchTool {
     readonly input: typeof fetchInput;
     readonly execute: (input: FetchInput, context: QueritToolContext) => Promise<Result>;
 }
+export declare function createQueritSearchTool(options?: QueritPluginOptions): {
+    name: string;
+    description: string;
+    input: z.ZodObject<{
+        query: z.ZodString;
+        count: z.ZodOptional<z.ZodNumber>;
+        timeRange: z.ZodOptional<z.ZodString>;
+        countries: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            argentina: "argentina";
+            australia: "australia";
+            brazil: "brazil";
+            canada: "canada";
+            colombia: "colombia";
+            france: "france";
+            germany: "germany";
+            india: "india";
+            indonesia: "indonesia";
+            japan: "japan";
+            mexico: "mexico";
+            nigeria: "nigeria";
+            philippines: "philippines";
+            "south korea": "south korea";
+            spain: "spain";
+            "united kingdom": "united kingdom";
+            "united states": "united states";
+        }>>>;
+        languages: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            english: "english";
+            japanese: "japanese";
+            korean: "korean";
+            german: "german";
+            french: "french";
+            spanish: "spanish";
+            portuguese: "portuguese";
+            russian: "russian";
+        }>>>;
+        includeDomains: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        excludeDomains: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        vertical: z.ZodOptional<z.ZodEnum<{
+            code: "code";
+            finance: "finance";
+        }>>;
+        resourceTags: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            qa: "qa";
+            github: "github";
+        }>>>;
+        rank: z.ZodOptional<z.ZodEnum<{
+            relevance: "relevance";
+            freshness: "freshness";
+        }>>;
+        highlights: z.ZodOptional<z.ZodUnion<readonly [z.ZodBoolean, z.ZodObject<{
+            query: z.ZodOptional<z.ZodString>;
+            maxCharacters: z.ZodOptional<z.ZodNumber>;
+        }, z.core.$strict>]>>;
+        includeContent: z.ZodOptional<z.ZodBoolean>;
+        contentMaxChars: z.ZodOptional<z.ZodNumber>;
+        needMarkdown: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strip>;
+    execute({ query, ...overrides }: z.infer<typeof searchInput>, context: QueritToolContext): Promise<Result>;
+};
 /**
  * Build the Querit websearch provider registered with OpenCode's websearch
  * domain. Every execution resolves the config and API key from the current

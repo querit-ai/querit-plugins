@@ -1,13 +1,14 @@
 # zapier-querit
 
-A focused Zapier Platform CLI integration for live web search through [Querit](https://www.querit.ai). It exposes one Search action, **Find Web Search Results**. It intentionally includes no triggers, create actions, or page-content fetching.
+This Zapier integration offers **Find Web Search Results**, **Search the Web With Metadata**, and **Fetch Web Content** through [Querit](https://www.querit.ai).
 
 ## What it does
 
 - Uses Zapier custom authentication with a masked password field for the Querit API key.
 - Adds `Authorization: Bearer <key>` to every outbound request.
 - Tests a connection with the smallest useful request available: a fixed `POST https://api.querit.ai/v1/search` request with `count: 1`. Querit does not expose an identity endpoint, so no connection label is synthesized.
-- Sends Search input to `POST /v1/search` and returns `results.result` directly as Zapier search records—never as a line-item wrapper.
+- **Find Web Search Results** returns flat search records. **Search the Web With Metadata** returns a request summary with results as line items.
+- **Fetch Web Content** calls `POST /v1/contents` and returns page content and per-URL crawl statuses.
 - Sends only the parameters a Zap sets, so Querit applies its own defaults. Result Count is never forced to 5.
 - Retries the transient codes Querit documents (429, 500, 503) at most twice with jittered backoff and honors `Retry-After` up to 5 seconds. See [Retries and errors](#retries-and-errors).
 - Keeps only valid HTTP(S) result URLs, normalizes them with the URL standard, and removes duplicate normalized URLs while preserving the first result.
@@ -45,7 +46,9 @@ Any field left empty is not sent.
 | `rank_preference` | No | `relevance` or `freshness`. A boost on top of the default ranking, not a sort. Rejected with the `code` vertical because Querit returns 400 for that combination. |
 | `include_content` | No | Requests the page body text with each result. |
 | `content_max_chars` | No | Body characters per result, 1–1,000,000. Requires `include_content`; empty means the full body. |
+| `need_markdown` | No | Requests a Markdown snippet and body on Enterprise plans. |
 | `highlights` | No | Requests query-focused fragments of the page body with each result. |
+| `highlights_query` | No | Focuses the highlights on this text. The search query is Querit's default. |
 | `highlights_max_characters` | No | Highlight characters per result, 100–8,000. Requires `highlights`; empty lets Querit choose the length. |
 | `chunks_per_doc` | No | Deprecated by Querit in favor of `highlights`. Content chunks per result, 1–3; sent only when a Zap sets it. |
 
@@ -60,6 +63,7 @@ Every returned item is a flat object with these fields:
 - `page_age`, `site_name`, `site_icon`
 - `content` (sentence excerpts joined as text)
 - `highlights` (query-focused fragments joined as text)
+- `snippet_markdown` and `content_markdown` when Querit returns them
 - `query`, `search_id`, `took`
 - `cost`
 
@@ -69,13 +73,19 @@ Every returned item is a flat object with these fields:
 
 A response larger than 2 MB fails the search with a `QueritResponseError` naming the limit; it is never truncated or retried. Large result sets that also request body text can reach that limit, so lower `count` or set `content_max_chars` to keep them under it.
 
-No matches returns `[]`.
+**Find Web Search Results** returns no records for an empty search. **Search the Web With Metadata** returns `query`, `search_id`, `took`, and `cost` when available, with `results: []`.
+
+## Fetch Web Content
+
+Provide 1–10 HTTP(S) URLs. Optional inputs set the output format, per-page crawl timeout, metadata, body length, and highlight query or length. Omitted inputs use Querit's defaults. Crawl Timeout accepts 1–23 seconds per page, with a Querit default of 10 seconds. Lower it or use fewer URLs when pages are slow.
+
+The action returns page bodies, highlights and source metadata as `results` line items, with separate `statuses` line items and a shared request ID, server time, and any reported cost. Statuses and results can be matched by fetch ID. When an address is unavailable for a failure, the status remains available and any unmatched request URLs are reported separately.
 
 ## Retries and errors
 
 Querit asks clients to check `error_code` in the response body even on an HTTP 200. The `error_code` is therefore taken as the verdict of every response: a non-200 `error_code` fails the search whatever the HTTP status was, and it is the code the retry decision and the reported error status use.
 
-Only 429, 500, and 503 are retried: at most two retries (three requests in total). Each retry waits for a jittered exponential backoff, at most 500 ms before the first retry and at most 1,000 ms before the second. When the response carries `Retry-After` (delay-seconds or an HTTP-date), that delay is used instead of the backoff as long as it is at most 5 seconds; a longer one is not waited out, and the search fails at once with a message that says so.
+Requests and retries share a 28-second budget within the Zapier action limit. Only 429, 500, and 503 are retried: at most two retries (three requests in total). Each retry waits for a jittered exponential backoff, at most 500 ms before the first retry and at most 1,000 ms before the second. When the response carries `Retry-After` (delay-seconds or an HTTP-date), that delay is used instead of the backoff when it fits in the remaining budget and is at most 5 seconds; a longer one is not waited out, and the search fails at once with a message that says so.
 
 Nothing else is retried: not 400, 401, 403, or 404, not network failures or timeouts, and not a malformed success payload.
 

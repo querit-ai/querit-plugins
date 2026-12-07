@@ -1,0 +1,38 @@
+{
+  "id": "querit",
+  "name": "Querit",
+  "description": "Querit web search provider with dedicated Search and Contents tools.",
+  "activation": { "onStartup": false },
+  "contracts": {
+    "webSearchProviders": ["querit"],
+    "tools": ["querit_search", "querit_contents"]
+  },
+  "setup": {
+    "providers": [{ "id": "querit", "envVars": ["QUERIT_API_KEY"] }]
+  },
+  "uiHints": {
+    "webSearch.apiKey": {
+      "label": "Querit API key",
+      "help": "Falls back to QUERIT_API_KEY from the gateway environment.",
+      "sensitive": true
+    }
+  },
+  "configContracts": {
+    "secretInputs": {
+      "paths": [{ "path": "webSearch.apiKey", "expected": "string" }]
+    }
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "webSearch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "apiKey": { "type": ["string", "object"] }
+        }
+      }
+    }
+  }
+}

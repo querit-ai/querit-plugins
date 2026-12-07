@@ -111,16 +111,19 @@ function displaySnippet(result) {
  * the query; body text follows for context when it was requested.
  */
 function modelSummary(result) {
-    if (result.contentMarkdown)
-        return truncateChars(result.contentMarkdown.trim(), SUMMARY_MAX_CHARS);
     const parts = [];
     for (const highlight of result.highlights) {
         if (highlight.trim())
             parts.push(highlight.trim());
     }
-    for (const sentence of result.sentences) {
-        if (sentence.trim())
-            parts.push(`- ${sentence.trim()}`);
+    if (result.contentMarkdown) {
+        parts.push(result.contentMarkdown.trim());
+    }
+    else {
+        for (const sentence of result.sentences) {
+            if (sentence.trim())
+                parts.push(`- ${sentence.trim()}`);
+        }
     }
     return truncateChars(parts.join("\n"), SUMMARY_MAX_CHARS);
 }
@@ -156,56 +159,7 @@ export class QueritSearchProvider {
     }
     async search(request, signal) {
         throwIfAborted(signal);
-        const options = this.resolveOptions();
-        const client = await createClient(options, signal);
-        const filters = {};
-        const sites = {
-            ...(options.includeDomains.length > 0 ? { include: options.includeDomains } : {}),
-            ...(options.excludeDomains.length > 0 ? { exclude: options.excludeDomains } : {}),
-        };
-        if (Object.keys(sites).length > 0)
-            filters.sites = sites;
-        if (options.timeRange)
-            filters.timeRange = { date: options.timeRange };
-        if (options.countries.length > 0)
-            filters.geo = { countries: { include: options.countries } };
-        if (options.languages.length > 0)
-            filters.languages = { include: options.languages };
-        if (options.vertical)
-            filters.vertical = options.vertical;
-        if (options.vertical === "code" && options.resourceTags.length > 0) {
-            filters.resourceTags = { include: options.resourceTags };
-        }
-        // The seam enforces its bound regardless; asking Querit for the same count
-        // keeps the cost and latency of the request proportional to what is used.
-        const count = request.maxResults === undefined ? options.count : clampInteger(request.maxResults, 1, QUERIT_COUNT_LIMIT);
-        let response;
-        try {
-            response = await client.search({
-                query: request.query,
-                ...(count === undefined ? {} : { count }),
-                // Deprecated by Querit; forwarded only for deployments that set it before highlights existed.
-                ...(options.chunksPerDoc === undefined ? {} : { chunksPerDoc: options.chunksPerDoc }),
-                ...(options.highlights ? { highlights: true } : {}),
-                needContent: options.includeContent,
-                ...(options.includeContent && options.contentMaxChars !== undefined ? { contentMaxChars: options.contentMaxChars } : {}),
-                ...(options.needMarkdown ? { needMarkdown: true } : {}),
-                // The code vertical rejects rank with a 400.
-                ...(options.rank && options.vertical !== "code" ? { rank: { preference: options.rank } } : {}),
-                ...(Object.keys(filters).length === 0 ? {} : { filters }),
-            }, signal);
-        }
-        catch (error) {
-            if (signal?.aborted === true || isAbortError(error))
-                throw aborted(signal, error);
-            throw new WebError(`Querit search failed: ${sanitizeErrorMessage(error)}`, "WEB_PROVIDER_ERROR", { cause: error });
-        }
-        options.observe?.({
-            operation: "search",
-            ...(response.searchId ? { searchId: response.searchId } : {}),
-            ...(response.took ? { took: response.took } : {}),
-            ...(response.cost ? { cost: formatCost(response.cost) } : {}),
-        });
+        const response = await executeSearch(this.resolveOptions(), request, signal);
         const sources = response.results.map((result) => {
             const snippet = displaySnippet(result);
             const summary = modelSummary(result);
@@ -219,6 +173,58 @@ export class QueritSearchProvider {
         });
         return { sources, truncated: false };
     }
+}
+export async function executeSearch(options, request, signal) {
+    const client = await createClient(options, signal);
+    const filters = {};
+    const sites = {
+        ...(options.includeDomains.length > 0 ? { include: options.includeDomains } : {}),
+        ...(options.excludeDomains.length > 0 ? { exclude: options.excludeDomains } : {}),
+    };
+    if (Object.keys(sites).length > 0)
+        filters.sites = sites;
+    if (options.timeRange)
+        filters.timeRange = { date: options.timeRange };
+    if (options.countries.length > 0)
+        filters.geo = { countries: { include: options.countries } };
+    if (options.languages.length > 0)
+        filters.languages = { include: options.languages };
+    if (options.vertical)
+        filters.vertical = options.vertical;
+    if (options.vertical === "code" && options.resourceTags.length > 0) {
+        filters.resourceTags = { include: options.resourceTags };
+    }
+    // The seam enforces its bound regardless; asking Querit for the same count
+    // keeps the cost and latency of the request proportional to what is used.
+    const count = request.maxResults === undefined ? options.count : clampInteger(request.maxResults, 1, QUERIT_COUNT_LIMIT);
+    let response;
+    try {
+        response = await client.search({
+            query: request.query,
+            ...(count === undefined ? {} : { count }),
+            // Deprecated by Querit; forwarded only for deployments that set it before highlights existed.
+            ...(options.chunksPerDoc === undefined ? {} : { chunksPerDoc: options.chunksPerDoc }),
+            ...(options.highlights ? { highlights: options.highlights } : {}),
+            needContent: options.includeContent,
+            ...(options.includeContent && options.contentMaxChars !== undefined ? { contentMaxChars: options.contentMaxChars } : {}),
+            ...(options.needMarkdown ? { needMarkdown: true } : {}),
+            // The code vertical rejects rank with a 400.
+            ...(options.rank && options.vertical !== "code" ? { rank: { preference: options.rank } } : {}),
+            ...(Object.keys(filters).length === 0 ? {} : { filters }),
+        }, signal);
+    }
+    catch (error) {
+        if (signal?.aborted === true || isAbortError(error))
+            throw aborted(signal, error);
+        throw new WebError(`Querit search failed: ${sanitizeErrorMessage(error)}`, "WEB_PROVIDER_ERROR", { cause: error });
+    }
+    options.observe?.({
+        operation: "search",
+        ...(response.searchId ? { searchId: response.searchId } : {}),
+        ...(response.took ? { took: response.took } : {}),
+        ...(response.cost ? { cost: formatCost(response.cost) } : {}),
+    });
+    return response;
 }
 export class QueritFetchProvider {
     resolveOptions;
@@ -245,28 +251,13 @@ export class QueritFetchProvider {
     async fetch(request, signal) {
         throwIfAborted(signal);
         const options = this.resolveOptions();
-        const client = await createClient(options, signal);
         const requestedUrl = sanitizeErrorMessage(request.url);
-        let response;
-        try {
-            response = await client.contents({
-                urls: [request.url],
-                format: options.fetchFormat,
-                crawlTimeout: options.fetchCrawlTimeout,
-                extrasMeta: false,
-            }, signal);
-        }
-        catch (error) {
-            if (signal?.aborted === true || isAbortError(error))
-                throw aborted(signal, error);
-            throw new WebError(`Querit fetch failed for ${requestedUrl}: ${sanitizeErrorMessage(error)}`, "WEB_PROVIDER_ERROR", { cause: error });
-        }
-        options.observe?.({
-            operation: "fetch",
-            ...(response.searchId ? { searchId: response.searchId } : {}),
-            ...(response.searchTime === undefined ? {} : { took: `${response.searchTime}s` }),
-            ...(response.cost ? { cost: formatCost(response.cost) } : {}),
-        });
+        const response = await executeContents(options, {
+            urls: [request.url],
+            format: options.fetchFormat,
+            crawlTimeout: options.fetchCrawlTimeout,
+            extrasMeta: false,
+        }, signal);
         // A single-URL request can use the success status when either ID is absent.
         const result = response.results.find((item) => item.content.length > 0 && response.statuses.some((status) => status.status === "success" && (item.id === undefined || status.id === undefined || item.id === status.id)));
         if (result !== undefined) {
@@ -286,6 +277,26 @@ export class QueritFetchProvider {
         const trace = response.searchId ? ` [search_id: ${sanitizeErrorMessage(response.searchId)}]` : "";
         throw new WebError(`${message}${trace}`, "WEB_PROVIDER_ERROR");
     }
+}
+export async function executeContents(options, request, signal) {
+    const client = await createClient(options, signal);
+    let response;
+    try {
+        response = await client.contents(request, signal);
+    }
+    catch (error) {
+        if (signal?.aborted === true || isAbortError(error))
+            throw aborted(signal, error);
+        const target = request.urls.length === 1 ? ` for ${sanitizeErrorMessage(request.urls[0])}` : "";
+        throw new WebError(`Querit fetch failed${target}: ${sanitizeErrorMessage(error)}`, "WEB_PROVIDER_ERROR", { cause: error });
+    }
+    options.observe?.({
+        operation: "fetch",
+        ...(response.searchId ? { searchId: response.searchId } : {}),
+        ...(response.searchTime === undefined ? {} : { took: `${response.searchTime}s` }),
+        ...(response.cost ? { cost: formatCost(response.cost) } : {}),
+    });
+    return response;
 }
 async function hasApiKey(options) {
     if (options.apiKey !== undefined && options.apiKey.length > 0)

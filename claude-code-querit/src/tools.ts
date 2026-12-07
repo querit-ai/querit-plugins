@@ -1,11 +1,14 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
+  COUNTRY_VALUES,
+  LANGUAGE_VALUES,
   QUERIT_CONTENT_MAX_CHARS_LIMIT,
   QUERIT_COUNT_LIMIT,
   QUERIT_HIGHLIGHT_MAX_CHARACTERS,
   QUERIT_HIGHLIGHT_MIN_CHARACTERS,
   QueritClient,
   RANK_VALUES,
+  RESOURCE_TAG_VALUES,
   VERTICAL_VALUES,
   type QueritClientOptions,
   type QueritContentsRequest,
@@ -38,6 +41,12 @@ export interface WebSearchInput {
   need_markdown?: boolean | undefined;
   rank?: QueritRankPreference | undefined;
   vertical?: QueritVertical | undefined;
+  include_domains?: string[] | undefined;
+  exclude_domains?: string[] | undefined;
+  time_range?: string | undefined;
+  countries?: Array<(typeof COUNTRY_VALUES)[number]> | undefined;
+  languages?: Array<(typeof LANGUAGE_VALUES)[number]> | undefined;
+  resource_tags?: Array<(typeof RESOURCE_TAG_VALUES)[number]> | undefined;
 }
 
 export interface FetchContentInput {
@@ -46,6 +55,7 @@ export interface FetchContentInput {
   crawl_timeout?: number | undefined;
   include_metadata?: boolean | undefined;
   max_chars?: number | undefined;
+  highlights?: boolean | undefined;
   highlight_query?: string | undefined;
   highlight_max_chars?: number | undefined;
 }
@@ -103,7 +113,7 @@ export function createToolHandlers(options: QueritToolOptions = {}): QueritToolH
           crawlTimeout,
           extrasMeta: input.include_metadata ?? true,
           ...(maxChars === undefined ? {} : { contentMaxChars: maxChars }),
-          ...(highlights ? { highlights } : {}),
+          ...(highlights || input.highlights === true ? { highlights: highlights ?? {} } : {}),
         }, signal);
         // Querit enforces an explicit max_chars per URL; without one the plugin caps each page itself.
         const limited = maxChars === undefined ? capPerPage(response, MAX_PAGE_CONTENT_CHARS) : response;
@@ -127,6 +137,21 @@ export function buildSearchRequest(input: WebSearchInput): QueritSearchRequest {
     || input.highlight_query !== undefined
     || input.highlight_max_chars !== undefined;
 
+  const filters: NonNullable<QueritSearchRequest["filters"]> = {};
+  if (input.include_domains?.length || input.exclude_domains?.length) {
+    filters.sites = {
+      ...(input.include_domains?.length ? { include: input.include_domains } : {}),
+      ...(input.exclude_domains?.length ? { exclude: input.exclude_domains } : {}),
+    };
+  }
+  if (input.time_range) filters.timeRange = { date: input.time_range };
+  if (input.countries?.length) filters.geo = { countries: { include: input.countries } };
+  if (input.languages?.length) filters.languages = { include: input.languages };
+  if (input.vertical) filters.vertical = input.vertical;
+  if (input.resource_tags?.length) {
+    if (input.vertical !== "code") throw new Error('resource_tags requires vertical "code".');
+    filters.resourceTags = { include: input.resource_tags };
+  }
   return {
     query: input.query,
     ...(input.count === undefined ? {} : { count: input.count }),
@@ -138,7 +163,7 @@ export function buildSearchRequest(input: WebSearchInput): QueritSearchRequest {
     ...(input.need_content && input.max_chars !== undefined ? { contentMaxChars: input.max_chars } : {}),
     ...(input.need_markdown ? { needMarkdown: true } : {}),
     ...(input.rank && acceptsRank(input.vertical) ? { rank: { preference: input.rank } } : {}),
-    ...(input.vertical ? { filters: { vertical: input.vertical } } : {}),
+    ...(Object.keys(filters).length > 0 ? { filters } : {}),
   };
 }
 
@@ -207,11 +232,16 @@ function normalizeSearchInput(input: WebSearchInput): WebSearchInput {
   const highlightMaxChars = normalizeHighlightMaxChars(input.highlight_max_chars);
   const needContent = normalizeBoolean(input.need_content, "need_content");
   const maxChars = normalizeContentMaxChars(input.max_chars);
+  const timeRange = input.time_range?.trim();
   if (maxChars !== undefined && !needContent) {
     throw new Error("max_chars limits the body text, so it requires need_content: true.");
   }
+  if (timeRange !== undefined && !/^(?:[dwmy][1-9]\d*|\d{4}-\d{2}-\d{2}to\d{4}-\d{2}-\d{2})$/u.test(timeRange)) {
+    throw new Error("time_range must be a relative period or YYYY-MM-DDtoYYYY-MM-DD.");
+  }
 
   return {
+    ...input,
     query,
     count,
     highlights,
@@ -222,6 +252,7 @@ function normalizeSearchInput(input: WebSearchInput): WebSearchInput {
     need_markdown: normalizeBoolean(input.need_markdown, "need_markdown"),
     rank: normalizeEnum(input.rank, RANK_VALUES, "rank"),
     vertical: normalizeEnum(input.vertical, VERTICAL_VALUES, "vertical"),
+    time_range: timeRange,
   };
 }
 

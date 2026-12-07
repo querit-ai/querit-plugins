@@ -109,13 +109,21 @@ describe('Querit request helpers', () => {
 
 	it('rejects invalid search parameters', () => {
 		expect(() => buildSearchRequest(' ', 5)).toThrow(QueritInputError);
-		expect(() => buildSearchRequest('query', 21)).toThrow('between 1 and 20');
+		expect(() => buildSearchRequest('query', 101)).toThrow('between 1 and 100');
 		expect(() => buildSearchRequest('query', 5, { timeRange: '2026-02-30to2026-03-01' })).toThrow(
 			'valid inclusive date range',
 		);
 		expect(() => buildSearchRequest('query', 5, { languages: ['unknown'] })).toThrow(
 			'unsupported value',
 		);
+	});
+
+	it('can use the server count or request up to 100 results', () => {
+		expect(buildSearchRequest('query', 100)).toMatchObject({ count: 100 });
+		expect(buildSearchRequest('query', 5, { useServerDefaultCount: true })).toEqual({
+			query: 'query',
+			highlights: true,
+		});
 	});
 
 	it('normalizes, deduplicates, and validates requested URLs', () => {

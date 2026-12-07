@@ -46,6 +46,36 @@ function resultText(result: CallToolResult): string {
 }
 
 describe("Querit MCP server", () => {
+  it("forwards the published search filters through MCP", async () => {
+    const search = vi.fn<QueritClientLike["search"]>().mockResolvedValue({ query: "TypeScript", results: [] });
+    const connected = await connect({ search, contents: vi.fn() });
+    const response = await connected.callTool({
+      name: "web_search",
+      arguments: {
+        query: "TypeScript",
+        vertical: "code",
+        resource_tags: ["github"],
+        include_domains: ["github.com"],
+        exclude_domains: ["example.org"],
+        time_range: "d7",
+        countries: ["united states"],
+        languages: ["russian"],
+      },
+    });
+    expect(response.isError).toBeUndefined();
+    expect(search.mock.calls[0]?.[0]).toEqual({
+      query: "TypeScript",
+      filters: {
+        vertical: "code",
+        resourceTags: { include: ["github"] },
+        sites: { include: ["github.com"], exclude: ["example.org"] },
+        timeRange: { date: "d7" },
+        geo: { countries: { include: ["united states"] } },
+        languages: { include: ["russian"] },
+      },
+    });
+  });
+
   it("advertises exactly the two read-only tools", async () => {
     const connected = await connect({ search: vi.fn(), contents: vi.fn() });
     const listed = await connected.listTools();

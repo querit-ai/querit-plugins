@@ -89,7 +89,7 @@ Options go under the plugin entry in `opencode.json`:
 | `vertical` | unset | `code` or `finance`: vertical search over that domain's data source. Unset: universal search. Use it only for queries that belong to the domain — a mismatched vertical loses results. |
 | `resourceTags` | none | Sub-tags of the `code` vertical to keep: `qa`, `github`. Requires `vertical: "code"`; any other setting fails plugin load. |
 | `rank` | unset | `relevance` or `freshness`: a boost on top of Querit's default ranking, not a sort. Never sent together with `vertical: "code"`, which rejects it. |
-| `highlights` | `false` | Ask Querit for query-focused fragments of each result's body (`highlights: true`); they are appended to the result content. The recommended replacement for `chunksPerDoc`. |
+| `highlights` | `false` | Request query-focused fragments with `true` or an object with `query` and `maxCharacters`. |
 | `includeContent` | `false` | Request sentence-level body text (`needContent`); it is appended to each result's content. |
 | `contentMaxChars` | unset | Cap on each search result's body text, in Unicode code points (1–1000000), applied by Querit. Sent only together with `includeContent`, the only case Querit reads it. |
 | `needMarkdown` | `false` | Request Markdown versions of each result's snippet and body (`needMarkdown`). Enterprise plans only; silently ignored on other plans. When Querit returns them, the Markdown is used instead of the plain text. |
@@ -107,6 +107,10 @@ Invalid options fail plugin load with a message naming the option and its allowe
 
 Powers OpenCode's built-in `websearch` tool. Each query is resolved with the current config and API key; the request is built from the plugin options, and anything you did not set is left out so Querit's server defaults apply. Results map to OpenCode's provider shape — `url`, `title`, `content` (the snippet, then highlights when `highlights` is on, then the body text when `includeContent` or `needMarkdown` is on), `published` when `page_age` is an unambiguous calendar date, which is read as UTC as Querit reports it. Every remote string is sanitized and capped (at most 4096 bytes per result, `maxOutputChars` across all results) before the model sees it. OpenCode renders the citations itself, so a successful search has no place to show `search_id` or cost; both appear on failures (below).
 
+### Querit search tool
+
+Use `querit_search` for per-call Search options and request metadata. It accepts `query` and the search options from the table above. Invalid domains passed per call produce a parameter error. It returns the search ID, server timing, cost when available, and source details even when OpenCode's native result schema cannot carry those fields. OpenCode checks permissions under the tool name `querit_search`.
+
 ### web_fetch tool
 
 ```
@@ -117,11 +121,12 @@ crawl_timeout:       Per-page crawl timeout in seconds, 1–60 (default: 10).
 include_metadata:    Include page metadata such as title and publication time (default: true).
 max_chars:           Maximum characters of content per page, 1–1000000, cut short by Querit.
                      Omit for the full page.
+highlights:          Enable highlights with Querit's default selection.
 highlight_query:     Also return the passages of each page that answer this query.
 highlight_max_chars: Maximum highlight characters per page, 100–8000.
 ```
 
-Fetches page content for up to 10 HTTP(S) URLs through Querit's crawler. URLs with embedded credentials are rejected, and every fetched page is capped at `fetchMaxChars` chars. With `highlight_query` the matching passages of each page are listed above its content. The tool forwards OpenCode's abort signal, so an interrupted or stopped call cancels the request and any pending retry wait. Failed crawls are shown above the page bodies. The output includes each known failed URL or its status ID, plus requested URLs without matching results in a partial batch.
+Fetch up to 10 HTTP(S) URLs. If `max_chars` is omitted, the plugin displays up to `fetchMaxChars` characters per page. With an explicit `max_chars`, Querit applies that limit per page and the plugin caps the combined output. The output includes known failed URLs, status IDs, and requested URLs without matching results in a partial batch.
 
 OpenCode checks permission for this tool under its own name, `web_fetch`; the permission rule of the built-in `webfetch` tool does not cover it.
 

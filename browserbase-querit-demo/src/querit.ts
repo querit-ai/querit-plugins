@@ -1,13 +1,13 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { IntegrationError } from "./errors.js";
-import { redactSecrets, safeErrorMessage } from "./security.js";
+import { ERROR_MESSAGE_LIMIT, normalizeSafeWebUrl, redactSecrets, safeErrorMessage, sanitizeText } from "./security.js";
 import type { SearchAdapter, SearchCandidate, SearchResponse } from "./types.js";
 
 const DEFAULT_BASE_URL = "https://api.querit.ai";
-const DEFAULT_RESULT_COUNT = 5;
 const DEFAULT_TIMEOUT_MS = 70_000;
 const ERROR_RESPONSE_MAX_BYTES = 8 * 1_024;
 const SEARCH_RESPONSE_MAX_BYTES = 2 * 1_024 * 1_024;
+const CONTENTS_RESPONSE_MAX_BYTES = 10 * 1_024 * 1_024;
 const RETRYABLE_STATUSES = new Set([429, 500, 503]);
 const MAX_RETRIES = 2;
 const BASE_RETRY_DELAY_MS = 500;
@@ -49,7 +49,7 @@ export class QueritApiError extends IntegrationError {
 export class QueritSearchAdapter implements SearchAdapter {
   private readonly apiKey: string;
   private readonly baseUrl: string;
-  private readonly count: number;
+  private readonly count: number | undefined;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
 
@@ -57,9 +57,9 @@ export class QueritSearchAdapter implements SearchAdapter {
     const apiKey = options.apiKey.trim();
     if (!apiKey) throw new IntegrationError("INVALID_CONFIGURATION", "QUERIT_API_KEY is required.");
 
-    const count = options.count ?? DEFAULT_RESULT_COUNT;
-    if (!Number.isInteger(count) || count < 1 || count > 20) {
-      throw new IntegrationError("INVALID_CONFIGURATION", "Querit result count must be between 1 and 20.");
+    const count = options.count;
+    if (count !== undefined && (!Number.isInteger(count) || count < 1 || count > 100)) {
+      throw new IntegrationError("INVALID_CONFIGURATION", "Querit result count must be between 1 and 100.");
     }
 
     this.apiKey = apiKey;
@@ -70,11 +70,47 @@ export class QueritSearchAdapter implements SearchAdapter {
   }
 
   async search(query: string): Promise<SearchResponse> {
+    const payload = await this.searchRequest({
+      query,
+      ...(this.count === undefined ? {} : { count: this.count }),
+      needContent: true,
+    });
+    return normalizeSearchResponse(payload, query, optionalString(payload.search_id));
+  }
+
+  /** Uses the documented request shape and preserves response fields for the CLI. */
+  async searchRequest(request: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (typeof request.query !== "string" || !request.query.trim()) {
+      throw new IntegrationError("INVALID_QUERY", "Provide a non-empty query for Querit Search.");
+    }
+    const payload = await this.post("search", request);
+    if (!isRecord(payload.results) || !Array.isArray(payload.results.result)) {
+      throw invalidPayload("Querit search response is missing results.result.", payload);
+    }
+    return payload;
+  }
+
+  async contents(request: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (!Array.isArray(request.urls) || request.urls.length < 1 || request.urls.length > 10) {
+      throw new IntegrationError("INVALID_CONFIGURATION", "Provide 1 to 10 URLs for Querit Contents.");
+    }
+    const urls = request.urls.map((url: unknown) => typeof url === "string" ? normalizeSafeWebUrl(url) : undefined);
+    if (urls.some((url) => !url)) {
+      throw new IntegrationError("INVALID_CONFIGURATION", "Contents URLs must be safe public HTTP(S) URLs.");
+    }
+    const payload = await this.post("contents", { ...request, urls: [...new Set(urls)] });
+    if (!Array.isArray(payload.results) || !Array.isArray(payload.statuses)) {
+      throw invalidPayload("Querit contents response is missing results or statuses.", payload);
+    }
+    return payload;
+  }
+
+  private async post(endpoint: "search" | "contents", request: Record<string, unknown>): Promise<Record<string, unknown>> {
     const timeoutSignal = AbortSignal.timeout(this.timeoutMs);
     for (let attempt = 0; ; attempt += 1) {
       let failure: QueritApiError;
       try {
-        return await this.attemptSearch(query, timeoutSignal);
+        return await this.attemptRequest(endpoint, request, timeoutSignal);
       } catch (error) {
         if (!(error instanceof QueritApiError)) throw error;
         failure = error;
@@ -98,34 +134,36 @@ export class QueritSearchAdapter implements SearchAdapter {
     }
   }
 
-  private async attemptSearch(query: string, timeoutSignal: AbortSignal): Promise<SearchResponse> {
+  private async attemptRequest(
+    endpoint: "search" | "contents",
+    request: Record<string, unknown>,
+    timeoutSignal: AbortSignal,
+  ): Promise<Record<string, unknown>> {
     let response: Response;
 
     try {
-      response = await this.fetchImpl(`${this.baseUrl}/v1/search`, {
-        body: JSON.stringify({
-          query,
-          count: this.count,
-          needContent: true,
-        }),
+      response = await this.fetchImpl(`${this.baseUrl}/v1/${endpoint}`, {
+        body: JSON.stringify(request),
         headers: {
           Accept: "application/json",
           Authorization: `Bearer ${this.apiKey}`,
           "Content-Type": "application/json",
         },
         method: "POST",
+        redirect: "error",
         signal: timeoutSignal,
       });
     } catch (error) {
       if (timeoutSignal.aborted) {
-        throw new QueritApiError(`Querit search timed out after ${this.timeoutMs} ms.`, { cause: error });
+        throw new QueritApiError(`Querit ${endpoint} timed out after ${this.timeoutMs} ms.`, { cause: error });
       }
-      throw new QueritApiError(`Querit search request failed: ${safeErrorMessage(error, [this.apiKey])}`, {
+      throw new QueritApiError(`Querit ${endpoint} request failed: ${safeErrorMessage(error, [this.apiKey])}`, {
         cause: error,
       });
     }
 
-    const maxBytes = response.ok ? SEARCH_RESPONSE_MAX_BYTES : ERROR_RESPONSE_MAX_BYTES;
+    const responseLimit = endpoint === "contents" ? CONTENTS_RESPONSE_MAX_BYTES : SEARCH_RESPONSE_MAX_BYTES;
+    const maxBytes = response.ok ? responseLimit : ERROR_RESPONSE_MAX_BYTES;
     let text: string;
     try {
       text = await readResponseText(response, maxBytes);
@@ -167,9 +205,12 @@ export class QueritSearchAdapter implements SearchAdapter {
 
     const rawErrorCode = optionalString(payload.error_code)?.trim();
     const errorCode = rawErrorCode && /^[1-5]\d{2}$/u.test(rawErrorCode) ? Number(rawErrorCode) : undefined;
-    if (!response.ok || (errorCode !== undefined && errorCode !== 200)) {
+    if (!response.ok || (Object.hasOwn(payload, "error_code") && errorCode !== 200)) {
+      const fallback = response.ok
+        ? `Querit API request failed with error code ${rawErrorCode || "unknown"}.`
+        : `Querit API request failed with HTTP ${response.status}.`;
       const message = redactSecrets(
-        optionalString(payload.error_msg) ?? `Querit API request failed with HTTP ${response.status}.`,
+        optionalString(payload.error_msg) || fallback,
         [this.apiKey],
       );
       throw new QueritApiError(message, {
@@ -180,7 +221,10 @@ export class QueritSearchAdapter implements SearchAdapter {
       });
     }
 
-    return normalizeSearchResponse(payload, query, searchId);
+    // Never expose the rounded integer produced by JSON.parse.
+    delete payload.search_id;
+    if (searchId !== undefined) payload.search_id = searchId;
+    return payload;
   }
 }
 
@@ -188,7 +232,8 @@ function finalFailure(failure: QueritApiError, attempts: number, detail = failur
   if (attempts === 1 && detail === failure.message && failure.searchId === undefined) return failure;
   const attemptsPrefix = attempts > 1 ? `Querit request failed after ${attempts} attempts: ` : "";
   const idSuffix = failure.searchId ? ` [search_id: ${failure.searchId}]` : "";
-  return new QueritApiError(`${attemptsPrefix}${detail}${idSuffix}`, {
+  const message = sanitizeText(attemptsPrefix + detail, ERROR_MESSAGE_LIMIT - idSuffix.length);
+  return new QueritApiError(message + idSuffix, {
     cause: failure,
     status: failure.status,
     errorCode: failure.errorCode,
@@ -239,6 +284,11 @@ async function readResponseText(response: Response, maxBytes: number): Promise<s
   }
 }
 
+function invalidPayload(message: string, payload: Record<string, unknown>): QueritApiError {
+  const searchId = optionalString(payload.search_id);
+  return finalFailure(new QueritApiError(message, { searchId }), 1);
+}
+
 function normalizeSearchResponse(
   payload: Record<string, unknown>,
   requestedQuery: string,
@@ -246,9 +296,7 @@ function normalizeSearchResponse(
 ): SearchResponse {
   const container = payload.results;
   if (!isRecord(container) || !Array.isArray(container.result)) {
-    throw new QueritApiError("Querit search response is missing results.result.", {
-      ...(searchId === undefined ? {} : { searchId }),
-    });
+    throw invalidPayload("Querit search response is missing results.result.", payload);
   }
 
   const results: SearchCandidate[] = [];
@@ -271,10 +319,18 @@ function normalizeSearchResponse(
 
   const queryContext = isRecord(payload.query_context) ? payload.query_context : undefined;
   const normalizedQuery = queryContext ? optionalString(queryContext.query) ?? requestedQuery : requestedQuery;
+  const rawCost = payload.cost;
+  const cost = isRecord(rawCost) && rawCost.currency === "USD"
+    && typeof rawCost.total === "number" && Number.isFinite(rawCost.total) && rawCost.total >= 0
+    ? { currency: rawCost.currency, total: rawCost.total }
+    : undefined;
+  const took = optionalString(payload.took);
   return {
     query: normalizedQuery,
     results,
     ...(searchId === undefined ? {} : { searchId }),
+    ...(took === undefined ? {} : { took }),
+    ...(cost === undefined ? {} : { cost }),
   };
 }
 

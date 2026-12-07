@@ -1,7 +1,7 @@
 {
   "name": "dsh-querit",
   "description": "Querit-backed search and fetch providers for the DeepSeek Harness web capability seam (ctx.web)",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -67,6 +67,7 @@
     "@deepseek-ai/dsh-launch-environment": ">=0.2.2-rc.5 <0.3.0",
     "@deepseek-ai/dsh-settings": ">=0.2.2-rc.5 <0.3.0",
     "@deepseek-ai/dsh-tool-web": ">=0.2.2-rc.5 <0.3.0",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.5 <0.3.0",
     "@deepseek-ai/dsh-web": ">=0.2.2-rc.5 <0.3.0",
     "react": ">=18.2.0"
   },
@@ -84,6 +85,9 @@
       "optional": true
     },
     "@deepseek-ai/dsh-tool-web": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
       "optional": true
     },
     "@deepseek-ai/dsh-web": {

@@ -12,7 +12,7 @@ const SEARCH_RESPONSE_MAX_BYTES = 2 * 1024 * 1024;
 const CONTENTS_RESPONSE_MAX_BYTES = 10 * 1024 * 1024;
 const ERROR_RESPONSE_MAX_BYTES = 8 * 1024;
 /** Attribution header sent on every request. Bump with the package version. */
-const USER_AGENT = "dsh-querit/2.0.0";
+const USER_AGENT = "dsh-querit/2.1.0";
 /** Querit documents these as the only statuses worth retrying; never 400, 401, 403, or 404. */
 const RETRYABLE_STATUSES = new Set([429, 500, 503]);
 /** Per-operation deadline, retries and backoff waits included. */
@@ -326,7 +326,12 @@ function normalizeContentsResponse(payload, searchId) {
         if (!isRecord(rawResult))
             continue;
         const url = normalizeHttpUrl(rawResult.url);
-        if (!url || deduplicated.has(url))
+        if (!url)
+            continue;
+        const id = optionalString(rawResult.id);
+        // Different fetches can redirect to the same URL. Preserve their distinct status IDs.
+        const key = id === undefined ? `url:${url}` : `id:${id}`;
+        if (deduplicated.has(key))
             continue;
         const rawMetadata = isRecord(rawResult.extrasMeta) ? rawResult.extrasMeta : undefined;
         const metadata = rawMetadata
@@ -338,8 +343,8 @@ function normalizeContentsResponse(payload, searchId) {
                 siteIcon: normalizeHttpUrl(rawMetadata.siteIcon),
             }
             : undefined;
-        deduplicated.set(url, {
-            id: optionalString(rawResult.id),
+        deduplicated.set(key, {
+            id,
             url,
             content: optionalString(rawResult.content) ?? "",
             highlights: stringList(rawResult.highlights),

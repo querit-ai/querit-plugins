@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Context } from "@deepseek-ai/cordis";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
+import type { ToolDefinition, ToolRunContext } from "@deepseek-ai/dsh-tools";
 import { QueritClient, type QueritSearchRequest } from "../src/client.js";
 import {
   Config,
@@ -91,6 +92,112 @@ function flush(): Promise<void> {
 function warnOf(ctx: Context) {
   return (ctx as unknown as { logger: { warn: ReturnType<typeof vi.fn> } }).logger.warn;
 }
+
+it("registers Querit tools and forwards Search and batch Contents options through the host registry", async () => {
+  const searchId = "9007199254740993123";
+  const payload = `{"error_code":200,"search_id":${searchId},"cost":{"currency":"USD","total":0},
+    "results":[{"id":"one","url":"https://example.com/a","content":"Body","highlights":["Excerpt"]}],
+    "statuses":[{"id":"two","status":"failed"},{"id":"one","status":"success"}]}`;
+  const transport = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(new Response(payload))
+    .mockResolvedValueOnce(new Response(`{"error_code":200,"search_id":${searchId},"took":"4ms","results":{"result":[]}}`));
+  try {
+    const tools: ToolDefinition[] = [];
+    const ctx = fakeContext({
+      web: { registerSearchProvider: vi.fn(), registerFetchProvider: vi.fn() },
+      tools: { register: (tool: ToolDefinition) => tools.push(tool) },
+    });
+    apply(ctx, configHandles({ apiKey: "test-literal-key" }));
+    expect(tools.map(({ name }) => name)).toEqual(["querit_search", "querit_fetch"]);
+
+    const execution = { signal: new AbortController().signal } as ToolRunContext;
+    const result = await tools[1]!.execute({
+      urls: ["https://example.com/a", "https://example.com/b"],
+      format: "text",
+      extrasMeta: true,
+      crawlTimeout: 30,
+      contentMaxChars: 900,
+      highlights: { query: "pricing", maxCharacters: 300 },
+    }, execution);
+
+    expect(transport.mock.calls[0]?.[0]).toBe("https://api.querit.ai/v1/contents");
+    expect(JSON.parse(String(transport.mock.calls[0]?.[1]?.body))).toEqual({
+      urls: ["https://example.com/a", "https://example.com/b"],
+      format: "text", crawlTimeout: 30, extrasMeta: true, contentMaxChars: 900,
+      highlights: { query: "pricing", maxCharacters: 300 },
+    });
+    expect(result).toMatchObject({
+      searchId, cost: { currency: "USD", total: 0 },
+      statuses: [{ id: "two", status: "failed" }, { id: "one", status: "success", url: "https://example.com/a" }],
+      unmatchedUrls: ["https://example.com/b"],
+      results: [{ id: "one", highlights: ["Excerpt"] }],
+    });
+    expect(result).not.toHaveProperty("statuses.0.url");
+
+    const search = await tools[0]!.execute({
+      query: "TypeScript",
+      vertical: "code",
+      resourceTags: ["github"],
+      rank: "freshness",
+      highlights: { query: "generics", maxCharacters: 300 },
+    }, execution);
+    expect(transport.mock.calls[1]?.[0]).toBe("https://api.querit.ai/v1/search");
+    expect(JSON.parse(String(transport.mock.calls[1]?.[1]?.body))).toEqual({
+      query: "TypeScript",
+      needContent: false,
+      filters: { vertical: "code", resourceTags: { include: ["github"] } },
+      highlights: { query: "generics", maxCharacters: 300 },
+    });
+    expect(search).toMatchObject({ query: "TypeScript", searchId, took: "4ms", results: [] });
+  } finally {
+    transport.mockRestore();
+  }
+});
+
+it("matches a single URL's successful crawl to the original URL after a redirect", async () => {
+  const original = "https://example.com/start";
+  const destination = "https://example.com/final";
+  const transport = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+    error_code: 200,
+    results: [{ id: "page", url: destination, content: "Body" }],
+    statuses: [{ id: "page", status: "success" }],
+  })));
+  try {
+    const tools: ToolDefinition[] = [];
+    const ctx = fakeContext({
+      web: { registerSearchProvider: vi.fn(), registerFetchProvider: vi.fn() },
+      tools: { register: (tool: ToolDefinition) => tools.push(tool) },
+    });
+    apply(ctx, configHandles({ apiKey: "test-literal-key" }));
+
+    const fetchTool = tools.find(({ name }) => name === "querit_fetch")!;
+    const result = await fetchTool.execute({ urls: [original] }, { signal: new AbortController().signal } as ToolRunContext);
+
+    expect(result).toMatchObject({
+      results: [{ id: "page", url: destination, content: "Body" }],
+      statuses: [{ id: "page", status: "success", url: original }],
+      unmatchedUrls: [],
+    });
+  } finally {
+    transport.mockRestore();
+  }
+});
+
+it("does not pin the live Querit timeout in the host tool definitions", () => {
+  const tools: ToolDefinition[] = [];
+  const ctx = fakeContext({
+    web: { registerSearchProvider: vi.fn(), registerFetchProvider: vi.fn() },
+    tools: { register: (tool: ToolDefinition) => tools.push(tool) },
+  });
+  const config = liveHandles({ timeoutMs: 1_000 });
+  apply(ctx, config.handles);
+  config.set("timeoutMs", 70_000);
+
+  expect(tools.map(({ name, timeoutMs }) => [name, timeoutMs])).toEqual([
+    ["querit_search", undefined],
+    ["querit_fetch", undefined],
+  ]);
+});
 
 describe("Config schema", () => {
   it("resolves an empty entry with defaults applied, and nothing Querit should default itself", () => {
@@ -334,7 +441,7 @@ describe("apply", () => {
       // No key anywhere: the seam withholds the web tools for this step.
       await expect(provider.ready!()).resolves.toBe(false);
     }
-    expect(registeredTools).toEqual([]);
+    expect(registeredTools).toEqual(["querit_search", "querit_fetch"]);
     expect(sections).toEqual([]);
   });
 
@@ -390,7 +497,7 @@ describe("apply", () => {
     apply(ctx, configHandles({ fetch: true }));
     await flush();
 
-    expect(registeredTools).toEqual(["web_fetch"]);
+    expect(registeredTools).toEqual(["querit_search", "querit_fetch", "web_fetch"]);
     expect(sections).toEqual(["tool:web_fetch"]);
   });
 
