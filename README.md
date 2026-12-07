@@ -12,13 +12,14 @@ Official [Querit](https://www.querit.ai) search integrations for automation and 
 | [magpie](https://github.com/yetone/magpie) | [`@guotree/magpie-websearch`](https://github.com/guotree/magpie-websearch) (third-party) | `magpie plugin add @guotree/magpie-websearch` |
 | [Claude Code](https://code.claude.com/docs/en/plugins) | `claude-code-querit` | `/plugin marketplace add querit-ai/querit-plugins` |
 
-Four more are not generally available yet — three live in this repository, and the Oh My Pi provider is an upstream change rather than a package here:
+These integrations have local installation instructions or are awaiting distribution.
 
 | Platform | Directory | Status |
 | --- | --- | --- |
 | [Zapier](https://zapier.com) | `zapier-querit/` | Complete and locally validated; awaiting registration and Zapier public review |
 | [Browserbase](https://www.browserbase.com) | `browserbase-querit-demo/` | Reference demo, not a published package |
 | [n8n](https://n8n.io) | `n8n-nodes-querit/` | Search and Contents are available in this repository. The published 0.1.1 package predates these changes. |
+| [OpenClaw](https://openclaw.ai) | [openclaw-querit/](./openclaw-querit/) | Native search and a batch Contents tool, installable from a local tarball |
 | [Oh My Pi (OMP)](https://omp.sh) | — | Built-in Querit provider from an upstream change; available after that PR is merged |
 
 How each integration reads the API key and search defaults is covered in its own section below; the magpie section covers a third-party plugin. Recent updates are summarized in [CHANGES.md](./CHANGES.md).
@@ -33,6 +34,7 @@ How each integration reads the API key and search defaults is covered in its own
 | n8n | Search Web | Fetch Content |
 | Zapier | Find Web Search Results and Search the Web With Metadata | Fetch Web Content |
 | Browserbase demo | Browser evidence workflow and `--search-json` | `--contents-json` |
+| OpenClaw | Native `web_search` with provider `querit`, plus `querit_search` | `querit_contents` |
 
 ## Get an API key
 
@@ -198,6 +200,8 @@ querit-plugins/
 ├── pi-querit/                 # Pi extension (TypeScript, no build step)
 ├── dsh-querit/                # DeepSeek Harness provider package (compiled lib/ committed)
 ├── opencode-querit/           # OpenCode plugin (compiled lib/ committed)
+├── openclaw-querit/           # OpenClaw search provider and Contents tool
+├── shared/                   # Querit request schemas compiled into consuming packages
 ├── claude-code-querit/        # Claude Code plugin (installable payload in plugin/)
 ├── n8n-nodes-querit/          # n8n community node (compiled for publishing)
 ├── zapier-querit/             # Zapier CLI integration (not published)
@@ -213,6 +217,7 @@ Work inside a package directory; the root has no scripts. After `npm ci`, run th
 | `pi-querit/` | `npm run check && npm test` |
 | `dsh-querit/` | `npm run check && npm run build && npm test` |
 | `opencode-querit/` | `npm run check && npm run build && npm test` |
+| `openclaw-querit/` | install with `npm ci --ignore-scripts`, then `npm pack --dry-run` |
 | `claude-code-querit/` | `npm run verify` |
 | `n8n-nodes-querit/` | install with `npm ci --ignore-scripts`, then `npm run check && npm run lint && npm test && npm run build` |
 | `zapier-querit/` | `npm run check && npm run build` |

@@ -80,12 +80,14 @@ export interface QueritSearchRequest {
   query: string;
   /** Omit to let Querit apply its server default. */
   count?: number;
+  /** Result offset for the Code vertical. */
+  from?: number;
   /** Deprecated by Querit in favor of `highlights`. Send only when a user explicitly configured it. */
   chunksPerDoc?: number;
   highlights?: boolean | QueritHighlights;
   needContent?: boolean;
   /** Body-text limit per result; only meaningful together with `needContent: true`. */
-  contentMaxChars?: number;
+  contentMaxChars?: number | null;
   /** Enterprise only; ignored by Querit on other plans. */
   needMarkdown?: boolean;
   /** Returns 400 when combined with `filters.vertical: "code"`. */
@@ -98,16 +100,17 @@ export interface QueritSearchRequest {
     vertical?: QueritVertical;
     /** Sub-tags of a vertical. Only `qa` and `github`, on the code vertical, are documented. */
     resourceTags?: { include: QueritResourceTag[] };
+    complianceScene?: "abroad" | "domestic" | "all";
   };
 }
 
 export interface QueritContentsRequest {
   urls: string[];
-  format: QueritFetchFormat;
-  crawlTimeout: number;
-  extrasMeta: boolean;
+  format?: QueritFetchFormat;
+  crawlTimeout?: number;
+  extrasMeta?: boolean;
   /** Content limit per URL. Omit for the full available content. */
-  contentMaxChars?: number;
+  contentMaxChars?: number | null;
   highlights?: QueritHighlights;
 }
 
