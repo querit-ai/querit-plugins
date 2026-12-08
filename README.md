@@ -20,6 +20,7 @@ These integrations have local installation instructions or are awaiting distribu
 | [Browserbase](https://www.browserbase.com) | `browserbase-querit-demo/` | Reference demo, not a published package |
 | [n8n](https://n8n.io) | `n8n-nodes-querit/` | Search and Contents are available in this repository. The published 0.1.1 package predates these changes. |
 | [OpenClaw](https://openclaw.ai) | [openclaw-querit/](./openclaw-querit/) | Native search and a batch Contents tool, installable from a local tarball |
+| [Vercel AI SDK](https://ai-sdk.dev) | [ai-sdk-querit/](./ai-sdk-querit/) | Search and Contents tools. First npm release pending. |
 | [Oh My Pi (OMP)](https://omp.sh) | — | Built-in Querit provider from an upstream change; available after that PR is merged |
 
 How each integration reads the API key and search defaults is covered in its own section below; the magpie section covers a third-party plugin. Recent updates are summarized in [CHANGES.md](./CHANGES.md).
@@ -35,6 +36,7 @@ How each integration reads the API key and search defaults is covered in its own
 | Zapier | Find Web Search Results and Search the Web With Metadata | Fetch Web Content |
 | Browserbase demo | Browser evidence workflow and `--search-json` | `--contents-json` |
 | OpenClaw | Native `web_search` with provider `querit`, plus `querit_search` | `querit_contents` |
+| Vercel AI SDK | `queritSearch()` | `queritContents()` |
 
 ## Get an API key
 
@@ -230,8 +232,8 @@ claude plugin validate . --strict
 claude plugin validate ./claude-code-querit/plugin --strict
 ```
 
-Publishing is per package. `dsh-querit`, `opencode-querit`, and
-`pi-querit` publish automatically: run `npm version <version> --no-git-tag-version` in the
+Publishing is per package. `dsh-querit`, `opencode-querit`, `pi-querit`, and
+`ai-sdk-querit` publish updates automatically: run `npm version <version> --no-git-tag-version` in the
 package directory (so `package.json` and `package-lock.json` stay in sync),
 commit, and push to `main`. The per-package publish workflow skips pushes
 whose version is already on npm and otherwise runs the package gates and

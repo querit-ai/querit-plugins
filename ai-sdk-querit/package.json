@@ -1,0 +1,45 @@
+{
+  "name": "ai-sdk-querit",
+  "version": "1.0.0",
+  "description": "Querit web search and page content tools for the Vercel AI SDK",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/ai-sdk-querit/src/index.d.ts",
+      "default": "./dist/ai-sdk-querit/src/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/querit-ai/querit-plugins.git",
+    "directory": "ai-sdk-querit"
+  },
+  "homepage": "https://github.com/querit-ai/querit-plugins/tree/main/ai-sdk-querit",
+  "keywords": ["ai-sdk", "querit", "web-search", "web-fetch"],
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "tsc",
+    "pretest": "npm run build",
+    "test": "node --test tests/*.test.mjs",
+    "prepack": "npm run check && npm test"
+  },
+  "peerDependencies": {
+    "ai": "^7.1.1"
+  },
+  "dependencies": {
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "ai": "7.1.1",
+    "typescript": "^5.9.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,84 @@
+# Publish setup (one time):
+# 1. Publish the first version to npm with the Querit team's npm account.
+# 2. In npm package settings, add a GitHub Actions trusted publisher.
+# 3. Set owner=querit-ai, repository=querit-plugins,
+#    workflow=ai-sdk-querit-publish.yml.
+# 4. Allow npm publish and leave the npm environment blank.
+#
+# Publishing is automatic: bump the version in package.json and push to main.
+# Pushes whose version is already on npm are skipped, so docs-only or
+# follow-up commits publish nothing. The id-token permission and npm 11 OIDC
+# client below produce the provenance attestation without a long-lived
+# publishing secret; prepack runs the same check/test/build gates as a local
+# `npm publish`.
+
+name: Publish ai-sdk-querit
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ai-sdk-querit/**'
+      - 'shared/querit-input.mts'
+      - 'opencode-querit/src/client.ts'
+      - 'opencode-querit/src/sanitize.ts'
+      - '.github/workflows/ai-sdk-querit-publish.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-ai-sdk-querit
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: ai-sdk-querit
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.16.0'
+          registry-url: 'https://registry.npmjs.org/'
+          cache: npm
+          cache-dependency-path: ai-sdk-querit/package-lock.json
+
+      - name: Enable npm trusted publishing
+        run: npm install --global npm@11
+
+      - name: Check npm for the committed version
+        id: registry
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if ! VERSIONS="$(npm view ai-sdk-querit versions --json)"; then
+            if jq -e '.error.code == "E404"' <<< "$VERSIONS" >/dev/null; then
+              echo "::notice::Publish the initial ai-sdk-querit package before enabling npm trusted publishing."
+              exit 0
+            fi
+            exit 1
+          fi
+
+          PUBLISHED="$(jq -r --arg version "$VERSION" 'index($version) != null' <<< "$VERSIONS")"
+          if [ "$PUBLISHED" = true ]; then
+            echo "ai-sdk-querit@${VERSION} is already on npm; nothing to publish."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "ai-sdk-querit@${VERSION} is not on npm yet; publishing."
+          fi
+
+      - name: Install dependencies
+        if: steps.registry.outputs.publish == 'true'
+        run: npm ci --ignore-scripts
+
+      - name: Publish with provenance
+        if: steps.registry.outputs.publish == 'true'
+        run: npm publish
