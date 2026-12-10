@@ -21,6 +21,8 @@ These integrations have local installation instructions or are awaiting distribu
 | [n8n](https://n8n.io) | `n8n-nodes-querit/` | Search and Contents are available in this repository. The published 0.1.1 package predates these changes. |
 | [OpenClaw](https://openclaw.ai) | [openclaw-querit/](./openclaw-querit/) | Native search and a batch Contents tool, installable from a local tarball |
 | [Vercel AI SDK](https://ai-sdk.dev) | [ai-sdk-querit/](./ai-sdk-querit/) | Search and Contents tools. First npm release pending. |
+| [Haystack](https://docs.haystack.deepset.ai) | [haystack-querit/](./haystack-querit/) | Search and Contents components for Pipelines and Agents |
+| [Pydantic AI](https://pydantic.dev/docs/ai/) | [Python example](./python-mcp-examples/#pydantic-ai) | Search and Contents through the hosted Querit MCP server |
 | [Oh My Pi (OMP)](https://omp.sh) | — | Built-in Querit provider from an upstream change; available after that PR is merged |
 
 How each integration reads the API key and search defaults is covered in its own section below; the magpie section covers a third-party plugin. Recent updates are summarized in [CHANGES.md](./CHANGES.md).
@@ -37,6 +39,8 @@ How each integration reads the API key and search defaults is covered in its own
 | Browserbase demo | Browser evidence workflow and `--search-json` | `--contents-json` |
 | OpenClaw | Native `web_search` with provider `querit`, plus `querit_search` | `querit_contents` |
 | Vercel AI SDK | `queritSearch()` | `queritContents()` |
+| Haystack | `QueritWebSearch` | `QueritContents` |
+| Pydantic AI | `querit_search` over MCP | `querit_contents` over MCP |
 
 ## Get an API key
 
