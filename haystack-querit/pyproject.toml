@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "haystack-querit"
+version = "0.1.0"
+description = "Querit Search and Contents components for Haystack"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = ["haystack-ai>=3.5,<4", "httpx>=0.28,<1"]
+
+[project.urls]
+Repository = "https://github.com/querit-ai/querit-plugins"
+Documentation = "https://www.querit.ai/en/docs"

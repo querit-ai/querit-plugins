@@ -1,0 +1,52 @@
+name: Build and publish haystack-querit
+
+on:
+  pull_request:
+    paths:
+      - 'haystack-querit/**'
+      - '.github/workflows/haystack-querit-publish.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAYSTACK_TELEMETRY_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build and check distributions
+        run: |
+          python -m pip install build pytest twine
+          python -m build haystack-querit --outdir dist
+          python -m twine check --strict dist/*
+      - name: Test the installed wheel
+        run: |
+          python -m pip install dist/*.whl
+          python -m pytest -q haystack-querit/tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: haystack-querit-dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'querit-ai/querit-plugins'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: haystack-querit-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
