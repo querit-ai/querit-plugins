@@ -16,6 +16,7 @@ These integrations have local installation instructions or are awaiting distribu
 
 | Platform | Directory | Status |
 | --- | --- | --- |
+| [Google Antigravity](https://antigravity.google/docs/build-plugins/) | [antigravity-querit/](./antigravity-querit/) | Install from source with the Antigravity CLI for web research and citations |
 | [Zapier](https://zapier.com) | `zapier-querit/` | Complete and locally validated; awaiting registration and Zapier public review |
 | [Browserbase](https://www.browserbase.com) | `browserbase-querit-demo/` | Reference demo, not a published package |
 | [n8n](https://n8n.io) | `n8n-nodes-querit/` | Search and Contents are available in this repository. The published 0.1.1 package predates these changes. |
@@ -31,6 +32,7 @@ How each integration reads the API key and search defaults is covered in its own
 
 | Integration | Search | Contents |
 | --- | --- | --- |
+| Google Antigravity | `querit_search` over MCP | `querit_contents` over MCP |
 | Pi and Claude Code | `web_search` | `fetch_content` |
 | DeepSeek Harness | Native `web_search` and `querit_search` | Native single-URL `web_fetch` and batch `querit_fetch` |
 | OpenCode | Native `websearch` and `querit_search` | `web_fetch` |
