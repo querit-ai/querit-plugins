@@ -1,0 +1,20 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "querit",
+  "displayName": "Querit",
+  "version": "1.0.0",
+  "description": "Search the live web with Querit, read the relevant pages, and cite original sources when checking documentation, releases, or technical claims.",
+  "author": {
+    "name": "Querit",
+    "url": "https://www.querit.ai"
+  },
+  "homepage": "https://www.querit.ai/en/docs/overview/about",
+  "repository": "https://github.com/querit-ai/querit-plugins",
+  "logo": "assets/querit.svg",
+  "keywords": ["search", "web", "research", "citations", "documentation"],
+  "suggestedPrompts": [
+    "Use Querit to find the latest stable Python release and cite its release notes.",
+    "Read https://example.com with Querit and summarize the page in one sentence.",
+    "Use Querit to compare the official docs for npm ci and npm install. Cite both pages."
+  ]
+}

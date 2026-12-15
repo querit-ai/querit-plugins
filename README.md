@@ -16,6 +16,7 @@ These integrations have local installation instructions or are awaiting distribu
 
 | Platform | Directory | Status |
 | --- | --- | --- |
+| [Google Antigravity](https://antigravity.google/docs/build-plugins/) | [antigravity-querit/](./antigravity-querit/) | Install from source with the Antigravity CLI for web research and citations |
 | [Zapier](https://zapier.com) | `zapier-querit/` | Complete and locally validated; awaiting registration and Zapier public review |
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent) | [hermes-querit/](./hermes-querit/) | Web search and extraction backend for Hermes |
 | [Browserbase](https://www.browserbase.com) | `browserbase-querit-demo/` | Reference demo, not a published package |
@@ -32,6 +33,7 @@ How each integration reads the API key and search defaults is covered in its own
 
 | Integration | Search | Contents |
 | --- | --- | --- |
+| Google Antigravity | `querit_search` over MCP | `querit_contents` over MCP |
 | Pi and Claude Code | `web_search` | `fetch_content` |
 | Hermes Agent | Native `web_search` | Native `web_extract` |
 | DeepSeek Harness | Native `web_search` and `querit_search` | Native single-URL `web_fetch` and batch `querit_fetch` |
