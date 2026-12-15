@@ -17,6 +17,7 @@ These integrations have local installation instructions or are awaiting distribu
 | Platform | Directory | Status |
 | --- | --- | --- |
 | [Zapier](https://zapier.com) | `zapier-querit/` | Complete and locally validated; awaiting registration and Zapier public review |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent) | [hermes-querit/](./hermes-querit/) | Web search and extraction backend for Hermes |
 | [Browserbase](https://www.browserbase.com) | `browserbase-querit-demo/` | Reference demo, not a published package |
 | [n8n](https://n8n.io) | `n8n-nodes-querit/` | Search and Contents are available in this repository. The published 0.1.1 package predates these changes. |
 | [OpenClaw](https://openclaw.ai) | [openclaw-querit/](./openclaw-querit/) | Native search and a batch Contents tool, installable from a local tarball |
@@ -32,6 +33,7 @@ How each integration reads the API key and search defaults is covered in its own
 | Integration | Search | Contents |
 | --- | --- | --- |
 | Pi and Claude Code | `web_search` | `fetch_content` |
+| Hermes Agent | Native `web_search` | Native `web_extract` |
 | DeepSeek Harness | Native `web_search` and `querit_search` | Native single-URL `web_fetch` and batch `querit_fetch` |
 | OpenCode | Native `websearch` and `querit_search` | `web_fetch` |
 | n8n | Search Web | Fetch Content |
