@@ -3,6 +3,29 @@
 Recent updates across the repository, newest first. Full history for each
 package is its git log.
 
+## 2026-12-15
+
+- **Google Antigravity** — Added a [source-installable plugin](./antigravity-querit/README.md) with the `/querit-research` skill and hosted MCP tools for finding and citing sources. [#5](https://github.com/querit-ai/querit-plugins/pull/5)
+- **Hermes Agent** — Added a [web provider](./hermes-querit/README.md) for the built-in `web_search` and `web_extract` tools. [#6](https://github.com/querit-ai/querit-plugins/pull/6)
+- **Haystack** — Published [haystack-querit 0.1.0 on PyPI](https://pypi.org/project/haystack-querit/0.1.0/).
+- **Integration guide** — Updated the [platform table](./README.md#search-and-contents-entry-points) with installation channels, including the [n8n 0.2.0 community node](https://www.npmjs.com/package/n8n-nodes-querit/v/0.2.0). Removed the pending Oh My Pi listing after the [upstream proposal](https://github.com/can1357/oh-my-pi/pull/10440) closed without merging.
+
+## 2026-12-14
+
+- Added [Haystack components](./haystack-querit/README.md) for pipelines and agents and a [Pydantic AI example](./pydantic-ai-querit/README.md) that uses the hosted Querit MCP server. [#4](https://github.com/querit-ai/querit-plugins/pull/4)
+
+## 2026-12-08
+
+- Added [Vercel AI SDK tools](./ai-sdk-querit/README.md) for web search and batch page retrieval. The package can be built from source. [#3](https://github.com/querit-ai/querit-plugins/pull/3)
+
+## 2026-12-07
+
+- Added an [OpenClaw search provider](./openclaw-querit/README.md) and dedicated Search and Contents tools. Expanded Search and Contents options across existing integrations. [#2](https://github.com/querit-ai/querit-plugins/pull/2)
+
+## 2026-12-03
+
+- Updated existing integrations to follow the Querit Search and Contents API reference. [#1](https://github.com/querit-ai/querit-plugins/pull/1)
+
 ## 2026-11-27
 
 - **magpie** — no plugin of our own after all. A `magpie-querit` plugin

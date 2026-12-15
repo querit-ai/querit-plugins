@@ -1,58 +1,38 @@
 # querit-plugins
 
-Official [Querit](https://www.querit.ai) search integrations for automation and AI agent platforms.
-
-[Querit](https://www.querit.ai) delivers real-time, authoritative web search results and clean page content for LLM applications. Each integration in this repository connects one platform to the Querit API (`/v1/search` + `/v1/contents`) for live web search and page fetching — with cited sources, domain/region/language/time-range filters, and output that is always treated as untrusted web data. magpie has no plugin of its own here: Querit is one of the search APIs of the third-party [`@guotree/magpie-websearch`](https://github.com/guotree/magpie-websearch), which covers search only because magpie's plugin hook has no page-fetching side.
-
-| Platform | Package | Install |
-| --- | --- | --- |
-| [Pi](https://github.com/earendil-works/pi) | `pi-querit` | `pi install npm:pi-querit` |
-| [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/cordis) | `dsh-querit` | `dsh plugin --profile web add dsh-querit` |
-| [OpenCode](https://opencode.ai) | `opencode-querit` | `"plugins": ["opencode-querit"]` |
-| [magpie](https://github.com/yetone/magpie) | [`@guotree/magpie-websearch`](https://github.com/guotree/magpie-websearch) (third-party) | `magpie plugin add @guotree/magpie-websearch` |
-| [Claude Code](https://code.claude.com/docs/en/plugins) | `claude-code-querit` | `/plugin marketplace add querit-ai/querit-plugins` |
-
-These integrations have local installation instructions or are awaiting distribution.
-
-| Platform | Directory | Status |
-| --- | --- | --- |
-| [Google Antigravity](https://antigravity.google/docs/build-plugins/) | [antigravity-querit/](./antigravity-querit/) | Install from source with the Antigravity CLI for web research and citations |
-| [Zapier](https://zapier.com) | `zapier-querit/` | Complete and locally validated; awaiting registration and Zapier public review |
-| [Hermes Agent](https://github.com/NousResearch/hermes-agent) | [hermes-querit/](./hermes-querit/) | Web search and extraction backend for Hermes |
-| [Browserbase](https://www.browserbase.com) | `browserbase-querit-demo/` | Reference demo, not a published package |
-| [n8n](https://n8n.io) | `n8n-nodes-querit/` | Search and Contents are available in this repository. The published 0.1.1 package predates these changes. |
-| [OpenClaw](https://openclaw.ai) | [openclaw-querit/](./openclaw-querit/) | Native search and a batch Contents tool, installable from a local tarball |
-| [Vercel AI SDK](https://ai-sdk.dev) | [ai-sdk-querit/](./ai-sdk-querit/) | Search and Contents tools. First npm release pending. |
-| [Haystack](https://docs.haystack.deepset.ai) | [haystack-querit/](./haystack-querit/) | Search and Contents components for Pipelines and Agents |
-| [Pydantic AI](https://pydantic.dev/docs/ai/) | [pydantic-ai-querit/](./pydantic-ai-querit/) | Search and Contents through the hosted Querit MCP server |
-| [Oh My Pi (OMP)](https://omp.sh) | — | Built-in Querit provider from an upstream change; available after that PR is merged |
-
-How each integration reads the API key and search defaults is covered in its own section below; the magpie section covers a third-party plugin. Recent updates are summarized in [CHANGES.md](./CHANGES.md).
+Official [Querit](https://www.querit.ai) integrations and examples for AI agents, developer frameworks and automation platforms. Use **Search** to find relevant sources and **Contents** to read the pages behind them. Cite the original URLs and treat retrieved text as untrusted web data.
 
 ## Search and Contents entry points
 
-| Integration | Search | Contents |
-| --- | --- | --- |
-| Google Antigravity | `querit_search` over MCP | `querit_contents` over MCP |
-| Pi and Claude Code | `web_search` | `fetch_content` |
-| Hermes Agent | Native `web_search` | Native `web_extract` |
-| DeepSeek Harness | Native `web_search` and `querit_search` | Native single-URL `web_fetch` and batch `querit_fetch` |
-| OpenCode | Native `websearch` and `querit_search` | `web_fetch` |
-| n8n | Search Web | Fetch Content |
-| Zapier | Find Web Search Results and Search the Web With Metadata | Fetch Web Content |
-| Browserbase demo | Browser evidence workflow and `--search-json` | `--contents-json` |
-| OpenClaw | Native `web_search` with provider `querit`, plus `querit_search` | `querit_contents` |
-| Vercel AI SDK | `queritSearch()` | `queritContents()` |
-| Haystack | `QueritWebSearch` | `QueritContents` |
-| Pydantic AI | `querit_search` over MCP | `querit_contents` over MCP |
+Choose a platform to open its setup guide. For source installs, clone the repository with `git clone https://github.com/querit-ai/querit-plugins.git` and run `cd querit-plugins` first.
+
+| Platform | Access | Search | Contents |
+| --- | --- | --- | --- |
+| [Pi](./pi-querit/README.md) | [npm](https://www.npmjs.com/package/pi-querit) · `pi install npm:pi-querit` | `web_search` | `fetch_content` |
+| [DeepSeek Harness](./dsh-querit/README.md) | [npm](https://www.npmjs.com/package/dsh-querit) · `dsh plugin --profile web add dsh-querit` | `web_search`, `querit_search` | `web_fetch`, `querit_fetch` (batch) |
+| [OpenCode](./opencode-querit/README.md) | [npm](https://www.npmjs.com/package/opencode-querit) · add `"plugins": ["opencode-querit"]` to `opencode.json` | `websearch`, `querit_search` | `web_fetch` |
+| [Claude Code](./claude-code-querit/README.md) | Claude Code marketplace · `querit-ai@querit` | `web_search` | `fetch_content` |
+| [n8n](./n8n-nodes-querit/README.md) | [npm](https://www.npmjs.com/package/n8n-nodes-querit) · community node `n8n-nodes-querit` | Search Web | Fetch Content |
+| [Haystack](./haystack-querit/README.md) | [PyPI](https://pypi.org/project/haystack-querit/) · `pip install haystack-querit` | `QueritWebSearch` | `QueritContents` |
+| [Google Antigravity](./antigravity-querit/README.md) | Install from source with the Antigravity CLI | `querit_search` (MCP) | `querit_contents` (MCP) |
+| [Hermes Agent](./hermes-querit/README.md) | Install from GitHub with the Hermes CLI | `web_search` | `web_extract` |
+| [OpenClaw](./openclaw-querit/README.md) | Build and install a local tarball | `web_search`, `querit_search` | `querit_contents` |
+| [Vercel AI SDK](./ai-sdk-querit/README.md) | Build and install a local tarball | `queritSearch()` | `queritContents()` |
+| [Zapier](./zapier-querit/README.md) | Source available, no public listing | Find Web Search Results, Search the Web With Metadata | Fetch Web Content |
+| [Pydantic AI](./pydantic-ai-querit/README.md) | Runnable Python example | `querit_search` (MCP) | `querit_contents` (MCP) |
+| [Browserbase](./browserbase-querit-demo/README.md) | Reference demo | Browser workflow, `--search-json` | `--contents-json` |
+
+For magpie, see the [third-party search plugin](#magpie--magpie-websearch). See [CHANGES.md](./CHANGES.md) for recent updates.
 
 ## Get an API key
 
-Sign up on [Querit.ai](https://www.querit.ai) to get an API key with **1,000 free API calls per month** — no credit card required. The same key works for all integrations.
+[Get a Querit API key](https://www.querit.ai/en/docs/overview/quickstart) for authenticated requests. Querit offers **1,000 free searches per month**. The Contents API is billed separately per page. See [pricing](https://www.querit.ai/en/pricing) for details.
+
+Google Antigravity and the Pydantic AI example can use the [hosted Querit MCP server](https://github.com/querit-ai/querit-mcp) anonymously within its usage limits. The Pydantic AI example still needs a model provider key.
 
 ## pi-querit — Pi
 
-A Pi extension that registers `web_search` and `fetch_content` as first-class tools. Your agent calls them automatically whenever an answer needs the live web.
+Use `web_search` and `fetch_content` in Pi with Node.js 22.19 or later. The extension has been tested against Pi 1.6.1.
 
 **Install**
 
@@ -60,11 +40,7 @@ A Pi extension that registers `web_search` and `fetch_content` as first-class to
 pi install npm:pi-querit
 ```
 
-Type-checked and tested against Pi 1.6.1. Nothing in the extension needs a newer runtime API, so older Pi versions keep working.
-
-**API key**
-
-Run the interactive setup wizard inside Pi once:
+Run the setup wizard inside Pi.
 
 ```text
 /querit-setup
@@ -72,15 +48,13 @@ Run the interactive setup wizard inside Pi once:
 
 The wizard validates the key, then lets you configure persistent search defaults (result count, time range, countries, languages, domain whitelist/blacklist). Everything except the API key can be skipped.
 
-- **Where the key lives:** `~/.pi/agent/querit-search.json` (respects `PI_CODING_AGENT_DIR`), written with mode `0600` on POSIX.
-- **CI / ephemeral alternative:** set the `QUERIT_API_KEY` environment variable. The environment variable takes precedence when both are present.
-- **Never put the key in chat or logs:** the extension masks key input and redacts the key from every error surface.
+The wizard saves settings in `~/.pi/agent/querit-search.json` and respects `PI_CODING_AGENT_DIR`. On POSIX systems the file mode is `0600`. For CI or temporary sessions, set `QUERIT_API_KEY`. It takes precedence over the saved key.
 
 See the [pi-querit README](./pi-querit/README.md) for the full tool reference.
 
 ## dsh-querit — DeepSeek Harness
 
-A provider package for the DeepSeek Harness `ctx.web` capability seam. It does not register the model-facing `web_search` tool; the agent preset does. Both `web_search` and `web_fetch` route through Querit-backed providers.
+DeepSeek Harness routes its built-in `web_search` and `web_fetch` tools through Querit. Use `querit_search` for per-call options and `querit_fetch` to read up to ten URLs at once.
 
 **Install**
 
@@ -88,25 +62,21 @@ A provider package for the DeepSeek Harness `ctx.web` capability seam. It does n
 dsh plugin --profile web add dsh-querit
 ```
 
-The package ships as a profile bundle: installing it adds the `web-search-querit` provider row, routes the seam to it, and disables the DeepSeek search row, so no `cordis.patch.yml` edits are needed. It requires dsh 0.2.2-rc.5 or a later 0.2.x host on Node.js 24.9 or newer; on dsh 0.1.x hosts install `dsh-querit@1.1.2`.
+Installing the profile bundle enables the `web-search-querit` provider and disables the DeepSeek search provider. Restart the profile after installing. Use dsh 0.2.2-rc.5 or a later 0.2.x release on Node.js 24.9 or newer. On dsh 0.1.x, install `dsh-querit@1.1.2`.
 
-**API key** — resolved per operation in priority order:
+Under **Settings → Plugins → Installed → dsh-querit → web-search-querit → Configure**, enter your key and choose search defaults. Changes apply on the next call.
 
-1. `apiKey` on the `web-search-querit` row, when set,
-2. the credentials store entry named by `apiKeyEnv` (`QUERIT_API_KEY`) — the installed credentials service is authoritative, including the absence of a key, or
-3. only where no credentials service runs (a headless profile, for instance): `QUERIT_API_KEY` from the launching environment.
-
-The key is normally entered on the plugin's settings page — **Settings → Plugins → Installed → `dsh-querit` → the `web-search-querit` row → Configure** — which writes it to the credentials store. The same page edits the search defaults (`count`, `timeRange`, `countries`, `languages`, domain lists, `highlights`, `vertical`, fetch format and limits), and saves apply to the next operation without a restart.
+A provider-level `apiKey` takes precedence over the credentials store entry named by `apiKeyEnv` (default `QUERIT_API_KEY`). The launching environment is used only when no credentials service is running.
 
 See the [dsh-querit README](./dsh-querit/README.md) for the full config table.
 
 ## opencode-querit — OpenCode
 
-An OpenCode v2 plugin (OpenCode ≥ 2.0.28, verified against 2.4.2) that registers **Querit as a websearch provider** — powering the built-in `websearch` tool — plus a `web_fetch` custom tool backed by Querit's crawler. On OpenCode v1 pin `opencode-querit@1.0.2`; on a v2 host older than 2.0.28 pin `opencode-querit@2.0.0`.
+Use Querit for the built-in `websearch` tool, `querit_search` for per-call search options and `web_fetch` for page content. The plugin requires OpenCode 2.0.28 or later on the 2.x line. On OpenCode v1 pin `opencode-querit@1.0.2`. For earlier v2 hosts pin `opencode-querit@2.0.0`.
 
 **Install**
 
-Add the plugin to `opencode.json`:
+Add the plugin to `opencode.json`.
 
 ```json
 {
@@ -117,10 +87,7 @@ Add the plugin to `opencode.json`:
 
 Then restart OpenCode. On the first `websearch` call pick Querit in OpenCode's provider form, or pin it once with `"websearch": { "provider": "querit" }`.
 
-**API key** — resolved per call in priority order:
-
-1. `QUERIT_API_KEY` environment variable (default; rename via `apiKeyEnv`), or
-2. `apiKey` in the plugin options (least preferred — secrets should not live in config files):
+Set `QUERIT_API_KEY` in the environment. The environment variable (configurable via `apiKeyEnv`) takes precedence over `apiKey` in the plugin options. Keep secrets out of configuration files. To set search defaults, use the options form below.
 
 ```json
 {
@@ -135,39 +102,6 @@ Search defaults and fetch behavior are configured the same way (`count`, `timeRa
 
 See the [opencode-querit README](./opencode-querit/README.md) for the full config table and local-testing instructions.
 
-## magpie — magpie-websearch
-
-Querit comes to [magpie](https://github.com/yetone/magpie) through [`@guotree/magpie-websearch`](https://github.com/guotree/magpie-websearch), a third-party plugin that adds many search APIs to magpie's own web search, Querit among them. **Settings › Models › Web search** lists "Querit (magpie-websearch)" beside its other APIs: magpie keeps the API keys, the order of the APIs, and the request log, and every agent it serves gets the results through its built-in `web_search`. The plugin is MIT-licensed and maintained by its author, not by Querit; report problems with it in its own repository.
-
-**Install**
-
-```bash
-magpie plugin add @guotree/magpie-websearch
-magpie search add magpie-websearch:querit <your-api-key>
-```
-
-In the app: **Settings › Models › Web search** → add Querit, paste the key, and drag it to where it belongs in the order.
-
-The plugin registers all of its search APIs at once. To register only Querit:
-
-```bash
-magpie plugin options magpie-websearch '{"enable": ["querit"]}'
-```
-
-**What its Querit API does** (as of `@guotree/magpie-websearch` 0.7.3)
-
-- Each search is one `POST https://api.querit.ai/v1/search` with the query and magpie's result count (1–20). Results become pages with their title, URL, snippet, and age.
-- Results are cached for ten minutes, and a cached answer costs no API call. For "latest" questions turn that off, together with `enable` if you use it:
-
-  ```bash
-  magpie plugin options magpie-websearch '{"enable": ["querit"], "querit": {"cacheTTL": 0}}'
-  ```
-
-- It sends nothing but the query and the count, so Querit's time range, vertical, highlights, and body text cannot be asked for through it; those need the Querit API itself.
-- Querit is billed per search.
-
-The plugin adds search APIs only, with no page-fetching channel of its own, so page fetching stays with magpie. See the [magpie-websearch README](https://github.com/guotree/magpie-websearch/blob/main/README.en.md) for every option.
-
 ## claude-code-querit — Claude Code
 
 A Claude Code plugin that bundles a stdio MCP server exposing `web_search` and `fetch_content`, plus a `/querit-ai:research` skill for source-grounded answers with citations.
@@ -179,78 +113,185 @@ A Claude Code plugin that bundles a stdio MCP server exposing `web_search` and `
 /plugin install querit-ai@querit
 ```
 
-**API key** — the plugin reads only the `QUERIT_API_KEY` environment variable, which the MCP server process inherits from the environment that launches Claude Code. There is deliberately no in-product key option: one variable covers local development, CI, and UI installs.
-
-- **Never** put the key in `.mcp.json`, source files, shell history, chat, or logs. Tool errors redact the active key before Claude sees them.
-
-The MCP server starts without the variable; a `web_search` or `fetch_content` call then fails with "Querit is not configured." until it is set.
+Set `QUERIT_API_KEY` in the environment that launches Claude Code. The MCP server can start without the variable, but tool calls require it. Keep the key out of `.mcp.json`, chat and logs.
 
 See the [claude-code-querit README](./claude-code-querit/README.md) for the full tool reference and the safety limits.
+
+## n8n-nodes-querit — n8n
+
+Install [`n8n-nodes-querit` from npm](https://www.npmjs.com/package/n8n-nodes-querit) using the [community node installation guide](https://docs.n8n.io/integrations/community-nodes/installation/). Create a **Querit API** credential, enter your key and select **Test**. Add the **Querit** node to a workflow or use it as an AI agent tool.
+
+See the [n8n guide](./n8n-nodes-querit/README.md) for operation settings and an example workflow.
+
+## haystack-querit — Haystack
+
+Install the [PyPI package](https://pypi.org/project/haystack-querit/) with Python 3.11 or later.
+
+```sh
+pip install haystack-querit
+```
+
+Set `QUERIT_API_KEY` in the environment. Add `QueritWebSearch` and `QueritContents` to a pipeline or register them as agent tools. Both return Haystack documents with source metadata. See the [Haystack examples](./haystack-querit/README.md).
+
+## antigravity-querit — Google Antigravity
+
+From the repository root, run the following commands with the [Antigravity CLI](https://antigravity.google/docs/build-plugins/).
+
+```sh
+agy plugin validate --strict ./antigravity-querit
+agy plugin install ./antigravity-querit
+```
+
+Start a new session and use `/querit-research` to find sources, read pages and cite them. The plugin uses anonymous MCP access by default. See the [Antigravity guide](./antigravity-querit/README.md) for limits and how to connect with your own key.
+
+## hermes-querit — Hermes Agent
+
+From the repository root, install the checked-out revision with the Hermes CLI.
+
+```sh
+hermes plugins install querit-ai/querit-plugins/hermes-querit --ref "$(git rev-parse HEAD)" --enable
+```
+
+Set `QUERIT_API_KEY` in the active profile. Under `web` in `config.yaml`, set `search_backend`, `extract_backend` or both to `querit`. Restart Hermes. See the [Hermes configuration example](./hermes-querit/README.md).
+
+## openclaw-querit — OpenClaw
+
+Start at the repository root with Node.js 24.16+ on the 24.x line or Node.js 26.1+. Install the archive that `npm pack` creates.
+
+```sh
+cd openclaw-querit
+npm ci --ignore-scripts
+npm pack
+openclaw plugins install ./openclaw-querit-1.0.0.tgz
+```
+
+Set `QUERIT_API_KEY` in the gateway environment and select `querit` as the web search provider. Add `querit_search` and `querit_contents` to `tools.alsoAllow` for the dedicated tools. OpenClaw's built-in `web_fetch` keeps its own fetch route. See the [OpenClaw configuration](./openclaw-querit/README.md).
+
+## ai-sdk-querit — Vercel AI SDK
+
+Run `npm ci && npm pack` in `ai-sdk-querit/` with Node.js 22 or later. In your application, install the generated archive alongside the AI SDK, replacing the path with the location of your tarball.
+
+```sh
+npm install 'ai@^7.1.1' /path/to/ai-sdk-querit-1.0.0.tgz
+```
+
+Set `QUERIT_API_KEY` on the server. Register `queritSearch()` and `queritContents()` with a model that supports tool calls. The [AI SDK example](./ai-sdk-querit/README.md) also uses `AI_GATEWAY_API_KEY` for the model.
+
+## pydantic-ai-querit — Pydantic AI
+
+With Python 3.11 or later and [uv](https://docs.astral.sh/uv/), set `OPENAI_API_KEY` for the default model and run this command from the repository root.
+
+```sh
+uv run pydantic-ai-querit/pydantic_ai_research.py "How does Python's asyncio.TaskGroup handle exceptions?"
+```
+
+The [standalone example](./pydantic-ai-querit/README.md) uses the hosted MCP server. Set `QUERIT_API_KEY` to use your Querit account instead of the anonymous quota.
 
 ## zapier-querit — Zapier
 
 The Zapier integration provides **Find Web Search Results**, **Search the Web With Metadata**, and **Fetch Web Content**. The metadata action keeps the request ID and cost when there are no results. Authentication uses a masked API key and tests it with a one-result search.
 
-The integration is not published to Zapier's app directory yet. Registration, the private test push, and public review all require the company-owned Zapier developer account; the [zapier-querit README](./zapier-querit/README.md) carries the full handoff checklist.
+Zapier directory publication requires registration, a private test push and public review. See the [Zapier submission checklist](./zapier-querit/README.md).
 
 ## browserbase-querit-demo — Browserbase
 
-The reference demo can search with Querit and open the top result in a Browserbase cloud browser to save a screenshot. The `--search-json` and `--contents-json` modes take documented API request bodies and need only `QUERIT_API_KEY`. [Browserbase demo README](./browserbase-querit-demo/README.md)
+The reference demo can search with Querit and open the top result in a Browserbase cloud browser to save a screenshot. This workflow needs both `QUERIT_API_KEY` and `BROWSERBASE_API_KEY`. The `--search-json` and `--contents-json` modes take documented API request bodies and need only `QUERIT_API_KEY`. [Browserbase demo README](./browserbase-querit-demo/README.md)
+
+## magpie — magpie-websearch
+
+[magpie](https://github.com/yetone/magpie) supports Querit through the third-party [`@guotree/magpie-websearch`](https://github.com/guotree/magpie-websearch) plugin. It connects Querit to the built-in `web_search` tool. magpie manages the API keys, provider order and request log. Report plugin issues to its maintainer.
+
+**Install**
+
+Set `QUERIT_API_KEY` in the environment before running these commands.
+
+```bash
+magpie plugin add @guotree/magpie-websearch
+magpie search add magpie-websearch:querit "$QUERIT_API_KEY"
+```
+
+Alternatively, after installing the plugin, open **Settings › Models › Web search** in the app to add Querit, enter your key and select the provider order.
+
+The plugin registers all its search APIs by default. Use this option to enable only Querit.
+
+```bash
+magpie plugin options magpie-websearch '{"enable": ["querit"]}'
+```
+
+**What its Querit API does** (as of `@guotree/magpie-websearch` 0.7.3)
+
+- Each search is one `POST https://api.querit.ai/v1/search` with the query and magpie's result count (1–20). Results become pages with their title, URL, snippet, and age.
+- Results are cached for ten minutes, and a cached answer costs no API call. For time-sensitive queries, disable caching with `cacheTTL` set to zero.
+
+  ```bash
+  magpie plugin options magpie-websearch '{"enable": ["querit"], "querit": {"cacheTTL": 0}}'
+  ```
+
+- It sends nothing but the query and the count, so Querit's time range, vertical, highlights, and body text cannot be asked for through it; those need the Querit API itself.
+- Querit is billed per search.
+
+The plugin adds search APIs only, with no page-fetching channel of its own, so page fetching stays with magpie. See the [magpie-websearch README](https://github.com/guotree/magpie-websearch/blob/main/README.en.md) for every option.
 
 ## Repository layout
 
-Each directory is an independent npm package with its own version, CI, and
-release cycle. There is no root workspace: the integrations have independent
-dependency trees, so each package keeps its own `package.json`,
-lockfile, and `node_modules`.
+Each integration has its own setup guide. Node.js packages have separate dependency trees and lockfiles. Python integrations, host plugins and shared source files use the layouts below.
 
 ```text
 querit-plugins/
 ├── .claude-plugin/            # Claude Code marketplace catalog
-├── pi-querit/                 # Pi extension (TypeScript, no build step)
-├── dsh-querit/                # DeepSeek Harness provider package (compiled lib/ committed)
-├── opencode-querit/           # OpenCode plugin (compiled lib/ committed)
-├── openclaw-querit/           # OpenClaw search provider and Contents tool
-├── shared/                   # Querit request schemas compiled into consuming packages
-├── claude-code-querit/        # Claude Code plugin (installable payload in plugin/)
-├── n8n-nodes-querit/          # n8n community node (compiled for publishing)
-├── zapier-querit/             # Zapier CLI integration (not published)
-└── browserbase-querit-demo/   # Browserbase reference demo (not published)
+├── .github/workflows/         # CI and publishing workflows
+├── ai-sdk-querit/             # Vercel AI SDK tools
+├── antigravity-querit/        # Antigravity plugin, MCP config and research skill
+├── browserbase-querit-demo/   # TypeScript browser demo
+├── claude-code-querit/        # Claude Code plugin and local MCP server
+├── dsh-querit/                # DeepSeek Harness provider
+├── haystack-querit/           # Python components for Haystack
+├── hermes-querit/             # Hermes web provider
+├── n8n-nodes-querit/          # n8n community node
+├── openclaw-querit/           # OpenClaw search provider and tools
+├── opencode-querit/           # OpenCode provider and tools
+├── pi-querit/                 # Pi extension
+├── pydantic-ai-querit/        # Python example using hosted MCP
+├── shared/                    # Request schemas used by multiple packages
+└── zapier-querit/             # Zapier CLI integration
 ```
 
 ## Development
 
-Work inside a package directory; the root has no scripts. After `npm ci`, run that package's gates:
+Run checks inside the relevant directory. For Node.js packages, run `npm ci` first. Use `npm ci --ignore-scripts` for n8n and OpenClaw.
 
-| Package | Gates |
+| Directory | Checks |
 | --- | --- |
-| `pi-querit/` | `npm run check && npm test` |
-| `dsh-querit/` | `npm run check && npm run build && npm test` |
-| `opencode-querit/` | `npm run check && npm run build && npm test` |
-| `openclaw-querit/` | install with `npm ci --ignore-scripts`, then `npm pack --dry-run` |
-| `claude-code-querit/` | `npm run verify` |
-| `n8n-nodes-querit/` | install with `npm ci --ignore-scripts`, then `npm run check && npm run lint && npm test && npm run build` |
-| `zapier-querit/` | `npm run check && npm run build` |
+| `ai-sdk-querit/` | `npm run check && npm test` |
+| `antigravity-querit/` | `agy plugin validate --strict .` |
 | `browserbase-querit-demo/` | `npm run check && npm test && npm run build` |
+| `claude-code-querit/` | `npm run verify` |
+| `dsh-querit/` | `npm run check && npm run build && npm test` |
+| `haystack-querit/` | `python -m pip install . pytest`, then `python -m pytest -q tests` |
+| `hermes-querit/` | With Hermes installed, run `python -B -m unittest discover -s tests -v` and `hermes plugins validate . --install-deps` |
+| `n8n-nodes-querit/` | `npm run format:check && npm run check && npm run lint && npm test && npm run build` |
+| `openclaw-querit/` | `npm pack --dry-run` |
+| `opencode-querit/` | `npm run check && npm run build && npm test` |
+| `pi-querit/` | `npm run check && npm test` |
+| `pydantic-ai-querit/` | `python -m py_compile pydantic_ai_research.py` checks syntax. The [live example](./pydantic-ai-querit/README.md) calls external services. |
+| `zapier-querit/` | `npm run check && npm run build` |
 
-Every npm package runs its gates automatically on publish (`prepack`), so manual runs matter only while developing. The Claude Code marketplace catalog is validated separately from the repository root:
+Validate the Claude Code marketplace and plugin from the repository root.
 
 ```bash
 claude plugin validate . --strict
 claude plugin validate ./claude-code-querit/plugin --strict
 ```
 
-Publishing is per package. `dsh-querit`, `opencode-querit`, `pi-querit`, and
-`ai-sdk-querit` publish updates automatically: run `npm version <version> --no-git-tag-version` in the
-package directory (so `package.json` and `package-lock.json` stay in sync),
-commit, and push to `main`. The per-package publish workflow skips pushes
-whose version is already on npm and otherwise runs the package gates and
-publishes with npm provenance. `n8n-nodes-querit` keeps its tag-triggered
-flow: push an `n8n-nodes-querit@<version>` tag. All these workflows publish
-through npm trusted publishing (OIDC, no NPM_TOKEN); each package needs a
-one-time GitHub Actions trusted-publisher entry in its npm settings pointing
-at its workflow file.
+### Publishing
+
+- **npm** — `pi-querit`, `dsh-querit`, `opencode-querit`, `openclaw-querit` and `ai-sdk-querit` have [publish workflows](./.github/workflows/). After initial package and trusted publisher setup, run `npm version <version> --no-git-tag-version` in the package directory and commit both manifests. On relevant changes to `main`, the workflow skips versions already on npm and publishes new versions with provenance.
+- **n8n** — The [n8n workflow](./.github/workflows/n8n-querit-publish.yml) publishes on tags matching `n8n-nodes-querit@<version>`. See the [release steps](./n8n-nodes-querit/README.md#publishing-with-provenance).
+- **PyPI** — Dispatch the [Haystack workflow](./.github/workflows/haystack-querit-publish.yml) on `main` to build, test and publish through the `pypi` environment.
+- **Other channels** — Claude Code uses the [marketplace catalog](./.claude-plugin/marketplace.json). Zapier uses its [developer submission process](./zapier-querit/README.md).
+
+See [AGENTS.md](./AGENTS.md) for tag and release conventions.
 
 ## License
 
-MIT — see each package's LICENSE file.
+The Node.js packages include MIT license files. [Haystack declares Apache-2.0](./haystack-querit/pyproject.toml). Check each integration's license file or package metadata for its terms.
