@@ -1,0 +1,23 @@
+name: hermes-querit CI
+
+on:
+  pull_request:
+    paths: ['hermes-querit/**', '.github/workflows/hermes-querit-ci.yml']
+  push:
+    branches: [main]
+    paths: ['hermes-querit/**', '.github/workflows/hermes-querit-ci.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: NousResearch/hermes-agent/.github/actions/plugin-validate@cc16d4a15dfe11c4dede2ab9fa057df11de0acb1
+        with:
+          path: hermes-querit
+          hermes-ref: cc16d4a15dfe11c4dede2ab9fa057df11de0acb1
