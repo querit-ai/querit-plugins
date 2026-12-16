@@ -1,0 +1,100 @@
+{
+  "active": true,
+  "hubId": "querit-search",
+  "schema": "skill-1.0.0",
+  "version": "1.0.0",
+  "name": "Querit Web Search",
+  "description": "Search the web using Querit POST /v1/search with optional domain, time, country, language, vertical, ranking, highlights, and content controls.",
+  "author": "@querit-ai",
+  "author_url": "https://www.querit.ai",
+  "license": "MIT",
+  "setup_args": {
+    "QUERIT_API_KEY": {
+      "type": "string",
+      "required": false,
+      "input": {
+        "type": "text",
+        "default": "",
+        "placeholder": "Optional if QUERIT_API_KEY is set in the AnythingLLM server environment",
+        "hint": "Get a Querit API key at https://www.querit.ai/en/docs/overview/quickstart"
+      },
+      "value": ""
+    }
+  },
+  "examples": [
+    {
+      "prompt": "Search the web for recent public library digitization grants in English from the past 7 days",
+      "call": "{\"query\":\"public library digitization grants\",\"count\":5,\"time_range\":\"d7\",\"languages\":[\"english\"]}"
+    },
+    {
+      "prompt": "Find official Python documentation about asyncio TaskGroup on docs.python.org",
+      "call": "{\"query\":\"Python asyncio TaskGroup exception handling\",\"include_domains\":[\"docs.python.org\"],\"vertical\":\"code\"}"
+    }
+  ],
+  "entrypoint": {
+    "file": "handler.js",
+    "params": {
+      "query": {
+        "description": "Search query or natural-language question.",
+        "type": "string"
+      },
+      "count": {
+        "description": "Maximum number of results to return (1-100, default 10).",
+        "type": "number"
+      },
+      "include_domains": {
+        "description": "List of hostnames to include (e.g. [\"docs.python.org\"]).",
+        "type": "array",
+        "items": { "type": "string" }
+      },
+      "exclude_domains": {
+        "description": "List of hostnames to exclude.",
+        "type": "array",
+        "items": { "type": "string" }
+      },
+      "time_range": {
+        "description": "Relative time filter (d[n], w[n], m[n], y[n]) or absolute range YYYY-MM-DDtoYYYY-MM-DD.",
+        "type": "string"
+      },
+      "countries": {
+        "description": "Lowercase country names to include (e.g. [\"united states\", \"japan\"]).",
+        "type": "array",
+        "items": { "type": "string" }
+      },
+      "languages": {
+        "description": "Lowercase language names to include (e.g. [\"english\", \"japanese\"]).",
+        "type": "array",
+        "items": { "type": "string" }
+      },
+      "vertical": {
+        "description": "Optional vertical filter: \"code\" or \"finance\".",
+        "type": "string"
+      },
+      "resource_tags": {
+        "description": "Optional vertical resource tags (e.g. [\"qa\", \"github\"] for code vertical).",
+        "type": "array",
+        "items": { "type": "string" }
+      },
+      "rank_preference": {
+        "description": "Optional ranking boost: \"relevance\" or \"freshness\" (cannot be combined with vertical=\"code\").",
+        "type": "string"
+      },
+      "need_content": {
+        "description": "Request page content sentences when available on your plan.",
+        "type": "boolean"
+      },
+      "content_max_chars": {
+        "description": "Per-result Unicode character cap for returned content sentences (1-1000000).",
+        "type": "number"
+      },
+      "highlights_query": {
+        "description": "Optional focus query for Querit highlights extraction.",
+        "type": "string"
+      },
+      "highlights_max_chars": {
+        "description": "Maximum characters per highlight snippet (100-8000).",
+        "type": "number"
+      }
+    }
+  }
+}

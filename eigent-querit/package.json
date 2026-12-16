@@ -1,0 +1,14 @@
+{
+  "name": "eigent-querit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Querit Connectors workflow guide and hosted MCP verification script for Eigent",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "verify:live": "node verify_querit_mcp.mjs --live"
+  }
+}

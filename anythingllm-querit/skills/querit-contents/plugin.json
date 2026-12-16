@@ -1,0 +1,68 @@
+{
+  "active": true,
+  "hubId": "querit-contents",
+  "schema": "skill-1.0.0",
+  "version": "1.0.0",
+  "name": "Querit Web Contents",
+  "description": "Extract readable Markdown, text, or HTML content, metadata, and optional query-focused highlights for 1-10 URLs using Querit POST /v1/contents.",
+  "author": "@querit-ai",
+  "author_url": "https://www.querit.ai",
+  "license": "MIT",
+  "setup_args": {
+    "QUERIT_API_KEY": {
+      "type": "string",
+      "required": false,
+      "input": {
+        "type": "text",
+        "default": "",
+        "placeholder": "Optional if QUERIT_API_KEY is set in the AnythingLLM server environment",
+        "hint": "Get a Querit API key at https://www.querit.ai/en/docs/overview/quickstart"
+      },
+      "value": ""
+    }
+  },
+  "examples": [
+    {
+      "prompt": "Read the Querit documentation overview page and return Markdown",
+      "call": "{\"urls\":[\"https://www.querit.ai/en/docs/overview/about\"],\"format\":\"markdown\",\"extras_meta\":true}"
+    },
+    {
+      "prompt": "Extract eligibility dates from two grant pages",
+      "call": "{\"urls\":[\"https://example.org/library-grants\",\"https://example.net/archive-program\"],\"format\":\"text\",\"crawl_timeout\":15,\"content_max_chars\":2000,\"highlights_query\":\"eligibility and application dates\"}"
+    }
+  ],
+  "entrypoint": {
+    "file": "handler.js",
+    "params": {
+      "urls": {
+        "description": "1 to 10 valid HTTP(S) URLs to fetch.",
+        "type": "array",
+        "items": { "type": "string" }
+      },
+      "format": {
+        "description": "Output format for page content: \"markdown\" (default), \"text\", or \"html\".",
+        "type": "string"
+      },
+      "crawl_timeout": {
+        "description": "Per-page crawl timeout in seconds (1-60, default 10).",
+        "type": "number"
+      },
+      "extras_meta": {
+        "description": "Include page metadata such as title, publishTime, and siteName (default true).",
+        "type": "boolean"
+      },
+      "content_max_chars": {
+        "description": "Per-URL Unicode character cap for content (1-1000000).",
+        "type": "number"
+      },
+      "highlights_query": {
+        "description": "Optional focus query for extracting highlights from full page content.",
+        "type": "string"
+      },
+      "highlights_max_chars": {
+        "description": "Total highlight character cap per URL (100-8000).",
+        "type": "number"
+      }
+    }
+  }
+}

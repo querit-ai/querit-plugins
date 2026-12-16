@@ -20,6 +20,8 @@ Choose a platform to open its setup guide. For source installs, clone the reposi
 | [Vercel AI SDK](./ai-sdk-querit/README.md) | Build and install a local tarball | `queritSearch()` | `queritContents()` |
 | [Zapier](./zapier-querit/README.md) | Source available, no public listing | Find Web Search Results, Search the Web With Metadata | Fetch Web Content |
 | [Pydantic AI](./pydantic-ai-querit/README.md) | Runnable Python example | `querit_search` (MCP) | `querit_contents` (MCP) |
+| [AnythingLLM](./anythingllm-querit/README.md) | Hosted Streamable HTTP MCP or Custom Agent Skills | `querit_search` (MCP) / `querit-search` (Skill) | `querit_contents` (MCP) / `querit-contents` (Skill) |
+| [Eigent](./eigent-querit/README.md) | Built-in Web Search Connector + optional MCP config | `search_querit` (Connector / MCP) | Browser tools / optional `querit_contents` (MCP) |
 | [Browserbase](./browserbase-querit-demo/README.md) | Reference demo | Browser workflow, `--search-json` | `--contents-json` |
 
 For magpie, see the [third-party search plugin](#magpie--magpie-websearch). See [CHANGES.md](./CHANGES.md) for recent updates.
@@ -197,6 +199,14 @@ Zapier directory publication requires registration, a private test push and publ
 
 The reference demo can search with Querit and open the top result in a Browserbase cloud browser to save a screenshot. This workflow needs both `QUERIT_API_KEY` and `BROWSERBASE_API_KEY`. The `--search-json` and `--contents-json` modes take documented API request bodies and need only `QUERIT_API_KEY`. [Browserbase demo README](./browserbase-querit-demo/README.md)
 
+## anythingllm-querit — AnythingLLM
+
+Connect AnythingLLM to Querit via its built-in Streamable HTTP MCP client (`anythingllm_mcp_servers.json`) or install the `querit-search` and `querit-contents` Custom Agent Skills into `storage/plugins/agent-skills/`. See the [anythingllm-querit README](./anythingllm-querit/README.md) for setup and local verification.
+
+## eigent-querit — Eigent
+
+Configure Querit in Eigent's built-in **Settings → Connectors → Web Search** (`QUERIT_ENABLED`, optional `QUERIT_API_KEY` BYOK, and Google Search fallback), run a grounded research workflow, or optionally connect `https://mcp.querit.ai/mcp` for direct `querit_contents` access. See the [eigent-querit README](./eigent-querit/README.md) for setup and verification.
+
 ## magpie — magpie-websearch
 
 [magpie](https://github.com/yetone/magpie) supports Querit through the third-party [`@guotree/magpie-websearch`](https://github.com/guotree/magpie-websearch) plugin. It connects Querit to the built-in `web_search` tool. magpie manages the API keys, provider order and request log. Report plugin issues to its maintainer.
@@ -242,9 +252,11 @@ querit-plugins/
 ├── .github/workflows/         # CI and publishing workflows
 ├── ai-sdk-querit/             # Vercel AI SDK tools
 ├── antigravity-querit/        # Antigravity plugin, MCP config and research skill
+├── anythingllm-querit/        # AnythingLLM MCP config and Custom Agent Skills
 ├── browserbase-querit-demo/   # TypeScript browser demo
 ├── claude-code-querit/        # Claude Code plugin and local MCP server
 ├── dsh-querit/                # DeepSeek Harness provider
+├── eigent-querit/             # Eigent Connectors guide and hosted MCP verifier
 ├── haystack-querit/           # Python components for Haystack
 ├── hermes-querit/             # Hermes web provider
 ├── n8n-nodes-querit/          # n8n community node
@@ -264,9 +276,11 @@ Run checks inside the relevant directory. For Node.js packages, run `npm ci` fir
 | --- | --- |
 | `ai-sdk-querit/` | `npm run check && npm test` |
 | `antigravity-querit/` | `agy plugin validate --strict .` |
+| `anythingllm-querit/` | `npm test` |
 | `browserbase-querit-demo/` | `npm run check && npm test && npm run build` |
 | `claude-code-querit/` | `npm run verify` |
 | `dsh-querit/` | `npm run check && npm run build && npm test` |
+| `eigent-querit/` | `npm test` (`npm run verify:live` calls hosted MCP) |
 | `haystack-querit/` | `python -m pip install . pytest`, then `python -m pytest -q tests` |
 | `hermes-querit/` | With Hermes installed, run `python -B -m unittest discover -s tests -v` and `hermes plugins validate . --install-deps` |
 | `n8n-nodes-querit/` | `npm run format:check && npm run check && npm run lint && npm test && npm run build` |
