@@ -1,0 +1,13 @@
+{
+  "name": "anythingllm-querit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Querit Search and Contents integration for AnythingLLM (Streamable HTTP MCP config and Custom Agent Skills)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

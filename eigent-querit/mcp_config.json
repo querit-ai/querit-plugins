@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "querit": {
+      "type": "streamable_http",
+      "url": "https://mcp.querit.ai/mcp"
+    }
+  }
+}
