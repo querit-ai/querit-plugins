@@ -1,0 +1,12 @@
+{
+  "mcp": {
+    "client_configs": [{
+      "name": "querit",
+      "connection_type": "http",
+      "connection_string": "https://mcp.querit.ai/mcp",
+      "auth_type": "headers",
+      "headers": { "Authorization": "env.QUERIT_AUTHORIZATION" },
+      "tools_to_execute": ["querit_search", "querit_contents"]
+    }]
+  }
+}

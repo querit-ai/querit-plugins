@@ -22,6 +22,13 @@ Choose a platform to open its setup guide. For source installs, clone the reposi
 | [Pydantic AI](./pydantic-ai-querit/README.md) | Runnable Python example | `querit_search` (MCP) | `querit_contents` (MCP) |
 | [AnythingLLM](./anythingllm-querit/README.md) | Hosted Streamable HTTP MCP or Custom Agent Skills | `querit_search` (MCP) / `querit-search` (Skill) | `querit_contents` (MCP) / `querit-contents` (Skill) |
 | [Eigent](./eigent-querit/README.md) | Built-in Web Search Connector + optional MCP config | `search_querit` (Connector / MCP) | Browser tools / optional `querit_contents` (MCP) |
+| [Portkey Gateway](./portkey-querit/README.md) | MCP Registry and OAuth client | `querit_search` | `querit_contents` |
+| [Sim](./sim-querit/README.md) | Workspace MCP and Agent workflow | `querit_search` | `querit_contents` |
+| [Paperclip](./paperclip-querit/README.md) | Local connector plugin | `querit_search` | `querit_contents` |
+| [Bifrost (Maxim AI)](./bifrost-querit/README.md) | HTTP MCP client | `querit_search` | `querit_contents` |
+| [Joshu](./joshu-querit/README.md) | Self-hosted Hermes HTTP MCP | `querit_search` | `querit_contents` |
+| [Langfuse](./langfuse-querit/README.md) | Python SDK tracing | `querit-search` | `querit-contents` |
+| [APIs.guru OpenAPI Directory](./apis-guru-querit/README.md) | OpenAPI 3.0.3 definition | `queritSearch` | `queritContents` |
 | [Browserbase](./browserbase-querit-demo/README.md) | Reference demo | Browser workflow, `--search-json` | `--contents-json` |
 
 For magpie, see the [third-party search plugin](#magpie--magpie-websearch). See [CHANGES.md](./CHANGES.md) for recent updates.

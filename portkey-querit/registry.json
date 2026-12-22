@@ -1,0 +1,8 @@
+{
+  "Name": "Querit",
+  "Short Description": "Search and read public web pages",
+  "URL": "https://mcp.querit.ai/mcp",
+  "Slug": "querit",
+  "Server Type": "Http",
+  "Auth Type": "None"
+}
