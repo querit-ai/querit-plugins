@@ -1,0 +1,11 @@
+{
+  "name": "paperclip-querit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "files": ["manifest.js", "worker.js"],
+  "paperclipPlugin": {"manifest": "./manifest.js", "worker": "./worker.js"},
+  "scripts": {"test": "node --test test.js"},
+  "dependencies": {"@paperclipai/plugin-sdk": "2026.1221.0"},
+  "devDependencies": {"@paperclipai/shared": "2026.1221.0"}
+}

@@ -1,0 +1,244 @@
+openapi: 3.0.3
+info:
+  title: Querit Search and Contents
+  version: '1.0.0'
+  description: Search the public web and retrieve the content of selected pages.
+  x-providerName: querit.ai
+  x-logo:
+    url: https://www.querit.ai/images/logo.svg
+externalDocs:
+  url: https://www.querit.ai/en/docs/overview/about
+servers:
+  - url: https://api.querit.ai
+security:
+  - bearerAuth: []
+paths:
+  /v1/search:
+    post:
+      operationId: queritSearch
+      summary: Find relevant web pages
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/post-for-coding-agents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SearchRequest' }
+            example: { query: IANA example domains, count: 2 }
+      responses:
+        '200':
+          description: Check error_code before reading results.result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResponse' }
+        default: { $ref: '#/components/responses/Error' }
+  /v1/contents:
+    post:
+      operationId: queritContents
+      summary: Read one to ten public pages
+      externalDocs:
+        url: https://www.querit.ai/en/docs/reference/contents-for-coding-agents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContentsRequest' }
+            example: { urls: ['https://www.iana.org/help/example-domains'], format: text }
+      responses:
+        '200':
+          description: Inspect every status. Match by ID when present, never by position.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentsResponse' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  responses:
+    Error:
+      description: Check HTTP status and any JSON diagnostics. Preserve search_id for support.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Status' }
+  schemas:
+    Strings:
+      type: array
+      items: { type: string }
+    ContentLimit:
+      type: integer
+      minimum: 1
+      maximum: 1000000
+      nullable: true
+      description: Per-page Unicode code points. Omit or send null for all available text.
+    Highlights:
+      type: object
+      properties:
+        query: { type: string }
+        maxCharacters:
+          type: integer
+          minimum: 100
+          maximum: 8000
+          description: Per fragment for Search and per URL in total for Contents.
+    Filters:
+      type: object
+      properties:
+        sites:
+          type: object
+          description: Code search permits up to 20 domains in each list.
+          properties:
+            include: { $ref: '#/components/schemas/Strings' }
+            exclude: { $ref: '#/components/schemas/Strings' }
+        timeRange:
+          type: object
+          properties:
+            date: { type: string, example: d7, description: 'Use dN, wN, mN, yN or YYYY-MM-DDtoYYYY-MM-DD.' }
+        geo:
+          type: object
+          properties:
+            countries:
+              type: object
+              properties:
+                include:
+                  type: array
+                  items:
+                    type: string
+                    enum: [argentina, australia, brazil, canada, colombia, france, germany, india, indonesia, japan, mexico, nigeria, philippines, south korea, spain, united kingdom, united states]
+        languages:
+          type: object
+          properties:
+            include:
+              type: array
+              items:
+                type: string
+                enum: [english, japanese, korean, german, french, spanish, portuguese, russian]
+        vertical: { type: string, enum: [code, finance] }
+        resourceTags:
+          type: object
+          properties:
+            include:
+              type: array
+              description: Code resources.
+              items: { type: string, enum: [qa, github] }
+        complianceScene: { type: string, enum: [abroad, domestic, all], description: Documented for Code. }
+    SearchRequest:
+      type: object
+      required: [query]
+      not:
+        required: [rank, filters]
+        properties:
+          filters:
+            type: object
+            required: [vertical]
+            properties:
+              vertical: { type: string, enum: [code] }
+      properties:
+        query: { type: string }
+        count: { type: integer, maximum: 100, default: 10 }
+        from: { type: integer, description: Code search offset (defaults to zero). }
+        chunksPerDoc:
+          type: integer
+          deprecated: true
+          default: 1
+          maximum: 3
+          description: Free and PAYG allow at most one.
+        needContent: { type: boolean, default: false }
+        needMarkdown: { type: boolean, default: false, description: Enterprise only. }
+        contentMaxChars: { $ref: '#/components/schemas/ContentLimit' }
+        highlights:
+          oneOf:
+            - { type: boolean }
+            - { $ref: '#/components/schemas/Highlights' }
+        filters: { $ref: '#/components/schemas/Filters' }
+        rank:
+          type: object
+          description: Incompatible with the code vertical.
+          required: [preference]
+          properties:
+            preference: { type: string, enum: [relevance, freshness] }
+    ContentsRequest:
+      type: object
+      required: [urls]
+      properties:
+        urls:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { type: string, format: uri, pattern: '^https?://' }
+        format: { type: string, enum: [markdown, text, html], default: markdown }
+        crawlTimeout: { type: integer, minimum: 1, maximum: 60, default: 10 }
+        extrasMeta: { type: boolean, default: false }
+        contentMaxChars: { $ref: '#/components/schemas/ContentLimit' }
+        highlights: { $ref: '#/components/schemas/Highlights' }
+    Status:
+      type: object
+      properties:
+        error_code: { type: integer, description: Check for 200 even on HTTP success. }
+        error_msg: { type: string }
+        search_id: { type: integer, format: int64, description: Preserve integer precision. }
+        cost:
+          type: object
+          description: Absent means unknown.
+          required: [currency, total]
+          properties:
+            currency: { type: string, enum: [USD] }
+            total: { type: number, minimum: 0, multipleOf: 0.000001 }
+    SearchResponse:
+      allOf:
+        - $ref: '#/components/schemas/Status'
+        - type: object
+          properties:
+            took: { type: string }
+            query_context:
+              type: object
+              properties:
+                query: { type: string }
+            results:
+              type: object
+              properties:
+                result:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      url: { type: string }
+                      title: { type: string }
+                      snippet: { type: string }
+                      site_name: { type: string }
+                      site_icon: { type: string }
+                      page_age: { type: string }
+                      sentence: { $ref: '#/components/schemas/Strings' }
+                      highlights: { $ref: '#/components/schemas/Strings' }
+                      snippet_markdown: { $ref: '#/components/schemas/Strings' }
+                      content_markdown: { type: string }
+    ContentsResponse:
+      allOf:
+        - $ref: '#/components/schemas/Status'
+        - type: object
+          properties:
+            searchTime: { type: integer, description: Seconds. }
+            results:
+              type: array
+              items:
+                type: object
+                required: [url, content]
+                properties:
+                  id: { type: string }
+                  url: { type: string }
+                  content: { type: string }
+                  highlights: { $ref: '#/components/schemas/Strings' }
+                  extrasMeta:
+                    type: object
+                    properties:
+                      title: { type: string }
+                      url: { type: string }
+                      publishTime: { type: string }
+                      siteName: { type: string }
+                      siteIcon: { type: string }
+            statuses:
+              type: array
+              items:
+                type: object
+                required: [status]
+                properties:
+                  id: { type: string }
+                  status: { type: string, enum: [success, failed] }

@@ -1,0 +1,4 @@
+mcp_servers:
+  querit:
+    url: https://mcp.querit.ai/mcp
+    enabled: true
