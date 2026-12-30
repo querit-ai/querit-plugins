@@ -21,6 +21,7 @@ Choose a platform to open its setup guide. For source installs, clone the reposi
 | [Zapier](./zapier-querit/README.md) | Source available, no public listing | Find Web Search Results, Search the Web With Metadata | Fetch Web Content |
 | [Pydantic AI](./pydantic-ai-querit/README.md) | Runnable Python example | `querit_search` (MCP) | `querit_contents` (MCP) |
 | [AnythingLLM](./anythingllm-querit/README.md) | Hosted Streamable HTTP MCP or Custom Agent Skills | `querit_search` (MCP) / `querit-search` (Skill) | `querit_contents` (MCP) / `querit-contents` (Skill) |
+| [AstrBot](./astrbot-querit/README.md) | [AstrBot marketplace](https://cloud.astrbot.app/plugin/querit-ai/astrbot_plugin_querit) | `querit_search` (MCP) | `querit_contents` (MCP) |
 | [Eigent](./eigent-querit/README.md) | Built-in Web Search Connector + optional MCP config | `search_querit` (Connector / MCP) | Browser tools / optional `querit_contents` (MCP) |
 | [Portkey Gateway](./portkey-querit/README.md) | MCP Registry and OAuth client | `querit_search` | `querit_contents` |
 | [Sim](./sim-querit/README.md) | Workspace MCP and Agent workflow | `querit_search` | `querit_contents` |
@@ -260,6 +261,7 @@ querit-plugins/
 ├── ai-sdk-querit/             # Vercel AI SDK tools
 ├── antigravity-querit/        # Antigravity plugin, MCP config and research skill
 ├── anythingllm-querit/        # AnythingLLM MCP config and Custom Agent Skills
+├── astrbot-querit/           # Standalone AstrBot plugin setup
 ├── browserbase-querit-demo/   # TypeScript browser demo
 ├── claude-code-querit/        # Claude Code plugin and local MCP server
 ├── dsh-querit/                # DeepSeek Harness provider
