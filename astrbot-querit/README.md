@@ -1,6 +1,8 @@
 # Querit for AstrBot
 
-Install the [standalone plugin](https://github.com/querit-ai/astrbot_plugin_querit) from the AstrBot plugin manager. Choose installation from GitHub and paste the repository URL below. The plugin lives in a separate repository so AstrBot can load `main.py` and `metadata.yaml` at the repository root.
+Open [Querit 联网搜索 in the AstrBot marketplace](https://cloud.astrbot.app/plugin/querit-ai/astrbot_plugin_querit) and select **安装到 AstrBot** to install the plugin. You can also search for `astrbot_plugin_querit` in the plugin manager.
+
+To install from GitHub, choose the GitHub installation option in AstrBot and paste the standalone repository URL.
 
 ```text
 https://github.com/querit-ai/astrbot_plugin_querit
